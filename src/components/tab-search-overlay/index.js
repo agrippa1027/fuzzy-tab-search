@@ -2,14 +2,6 @@ import { TabSearchItem } from "../tab-search-item/index.js";
 import styles from "./styles.css?raw";
 
 const template = document.createElement("template");
-const focusableSelector = [
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "textarea:not([disabled])",
-  "select:not([disabled])",
-  "a[href]",
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
 
 template.innerHTML = `
   <style>${styles}</style>
@@ -32,6 +24,7 @@ class TabSearchOverlay {
   constructor() {
     this.host = document.createElement("div");
     this.host.className = "fts-overlay-host";
+
     this.shadowRoot = this.host.attachShadow({ mode: "open" });
     this.shadowRoot.append(template.content.cloneNode(true));
 
@@ -44,7 +37,6 @@ class TabSearchOverlay {
     this.previousBodyOverflow = "";
     this.inertSiblings = [];
 
-    this.handleTabKey = this.handleTabKey.bind(this);
     this.handleDocumentFocus = this.handleDocumentFocus.bind(this);
     this.handleDocumentClick = this.handleDocumentClick.bind(this);
 
@@ -61,8 +53,6 @@ class TabSearchOverlay {
     this.panel.addEventListener("mousedown", (event) => {
       event.stopPropagation();
     });
-
-    this.panel.addEventListener("keydown", this.handleTabKey);
   }
 
   get query() {
@@ -133,34 +123,6 @@ class TabSearchOverlay {
     return this.host === target || this.host.contains(target);
   }
 
-  handleTabKey(event) {
-    if (event.key !== "Tab") {
-      event.stopPropagation();
-      return;
-    }
-
-    const focusableElements = this.getFocusableElements();
-
-    if (focusableElements.length === 0) {
-      event.preventDefault();
-      this.focusSearch();
-      return;
-    }
-
-    const currentIndex = focusableElements.indexOf(this.shadowRoot.activeElement);
-    const direction = event.shiftKey ? -1 : 1;
-    const nextIndex =
-      currentIndex === -1
-        ? event.shiftKey
-          ? focusableElements.length - 1
-          : 0
-        : (currentIndex + direction + focusableElements.length) %
-          focusableElements.length;
-
-    event.preventDefault();
-    focusableElements[nextIndex].focus();
-  }
-
   handleDocumentFocus(event) {
     if (!this.isOpen() || this.contains(event.target)) {
       return;
@@ -177,10 +139,6 @@ class TabSearchOverlay {
     event.preventDefault();
     event.stopPropagation();
     this.focusSearch();
-  }
-
-  getFocusableElements() {
-    return Array.from(this.shadowRoot.querySelectorAll(focusableSelector));
   }
 
   isOpen() {
