@@ -1,4 +1,6 @@
-import { MESSAGE_TYPES } from "./message_types";
+import { MESSAGE_TYPES } from "./message_types.js";
+
+console.debug("[fts/bg] background script loaded");
 
 /**
  * This listener is triggered when the user presses the "open-fuzzy-tab-search" command.
@@ -6,6 +8,7 @@ import { MESSAGE_TYPES } from "./message_types";
  * The command comes from manifest.json
  */
 chrome.commands.onCommand.addListener((command) => {
+  console.debug("[fts/bg] command listener triggered", command);
   if (command === "open-fuzzy-tab-search") {
     openOverlayInActiveTab();
   }
