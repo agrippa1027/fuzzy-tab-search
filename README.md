@@ -23,7 +23,7 @@ npm install
 npm run compile
 ```
 
-Load the extension as unpacked in Chrome.
+Load the extension as unpacked in browser.
 
 # TODO
 
