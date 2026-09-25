@@ -25,10 +25,6 @@ chrome.commands.onCommand.addListener((command) => {
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.action) {
-    case MESSAGE_TYPES.GET_TABS:
-      sendAllTabs(sendResponse);
-      return true;
-
     case MESSAGE_TYPES.HIGHLIGHT_TAB:
       focusTab(message.tabIndex)
         .then(() => sendResponse({ ok: true }))
@@ -68,16 +64,26 @@ async function openOverlayInActiveTab() {
 
   chrome.tabs.sendMessage(activeTab.id, {
     action: MESSAGE_TYPES.OPEN_OVERLAY,
+    payload: {
+      tabs: await allTabs(),
+    },
   });
+}
+
+/**
+ * Returns all tabs in the current window.
+ *
+ * @returns {Promise<chrome.tabs.Tab[]>}
+ */
+async function allTabs() {
+  return chrome.tabs.query({});
 }
 
 /**
  * @param {(tabs: chrome.tabs.Tab[]) => void} sendResponse
  */
-function sendAllTabs(sendResponse) {
-  chrome.tabs.query({}).then((tabs) => {
-    sendResponse(tabs);
-  });
+async function sendAllTabs(sendResponse) {
+  return sendResponse(await allTabs());
 }
 
 /**

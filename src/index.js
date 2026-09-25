@@ -7,7 +7,6 @@ import {
 import { bindGlobalShortcuts, bindSearchShortcuts } from "./keyboard.js";
 import {
   closeTab as closeTabById,
-  getTabs,
   highlightTab as highlightTabByIndex,
 } from "./messages.js";
 import {
@@ -22,6 +21,7 @@ import { MESSAGE_TYPES } from "../message_types.js";
 
 const overlay = createOverlay();
 
+// This is will be deprecated
 /** @type {{ tabs: chrome.tabs.Tab[] }} */
 const state = {
   tabs: [],
@@ -35,7 +35,7 @@ const state = {
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === MESSAGE_TYPES.OPEN_OVERLAY) {
-    openOverlay();
+    openOverlay(message.payload.tabs);
   }
 });
 
@@ -87,7 +87,7 @@ async function closeCurrentTab() {
 
   try {
     await closeTabById(tabId);
-    await refreshTabs();
+    renderTabs();
     overlay.focusSearch();
   } catch (error) {
     console.error("Failed to close tab:", error);
@@ -113,28 +113,12 @@ function renderTabs() {
 }
 
 /**
- * Refreshes the list of tabs by fetching them from the background script.
- *
- * @returns {Promise<boolean>} - Whether the tabs were refreshed successfully.
- */
-
-async function refreshTabs() {
-  try {
-    state.tabs = await getTabs();
-  } catch (error) {
-    state.tabs = [];
-    console.error("Failed to fetch tabs:", error);
-  }
-
-  return renderTabs();
-}
-
-/**
  * Opens the overlay and refreshes the list of tabs.
  *
- * @returns {Promise<void>} - Whether the overlay was opened successfully.
+ * @param {chrome.tabs.Tab[]} [tabs] - The list of tabs to display.
+ * @returns {Promise<void>}          - Whether the overlay was opened successfully.
  */
-async function openOverlay() {
+async function openOverlay(tabs) {
   if (!overlay) {
     console.warn("[fts/cs] openOverlay skipped: no overlay");
     return;
@@ -143,7 +127,11 @@ async function openOverlay() {
   mountOverlay(overlay);
   overlay.query = "";
 
-  const rendered = await refreshTabs();
+  if (tabs) {
+    state.tabs = tabs;
+  }
+
+  const rendered = renderTabs();
   if (!rendered) {
     console.warn("[fts/cs] openOverlay skipped: no tabs rendered");
     return;

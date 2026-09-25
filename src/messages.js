@@ -25,15 +25,6 @@ function sendMessage(action, payload = {}) {
 }
 
 /**
- * Fetches the list of tabs from the background script.
- * @returns {Promise<chrome.tabs.Tab[]>}
- */
-export async function getTabs() {
-  const tabs = await sendMessage(MESSAGE_TYPES.GET_TABS);
-  return Array.isArray(tabs) ? tabs : [];
-}
-
-/**
  * Highlights a tab by its index.
  * @param   {number}      tabIndex - The index of the tab to highlight.
  * @returns {Promise<*>}
