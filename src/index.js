@@ -30,38 +30,13 @@ const state = {
 /**
  * Listens for messages from the background script MESSAGE_TYPES.OPEN_OVERLAY
  * and injects the overlay to the document body.
+ *
+ * @listens MESSAGE_TYPES.OPEN_OVERLAY
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === MESSAGE_TYPES.OPEN_OVERLAY) {
-
-    const opened = await openOverlay();
-
-
-
-
-    void openOverlay()
-      .then(() => {
-        sendResponse({
-          ...diagnostics,
-          opened: true,
-          overlayMounted: Boolean(
-            overlay && document.body?.contains(overlay.host),
-          ),
-        });
-      })
-      .catch((error) => {
-        console.error("[fts/cs] openOverlay failed", error);
-        sendResponse({
-          ...diagnostics,
-          opened: false,
-          error: String(error),
-        });
-      });
-
-    return true;
+    openOverlay();
   }
-
-  return undefined;
 });
 
 /**
@@ -137,6 +112,12 @@ function renderTabs() {
   return true;
 }
 
+/**
+ * Refreshes the list of tabs by fetching them from the background script.
+ *
+ * @returns {Promise<boolean>} - Whether the tabs were refreshed successfully.
+ */
+
 async function refreshTabs() {
   try {
     state.tabs = await getTabs();
@@ -148,6 +129,11 @@ async function refreshTabs() {
   return renderTabs();
 }
 
+/**
+ * Opens the overlay and refreshes the list of tabs.
+ *
+ * @returns {Promise<void>} - Whether the overlay was opened successfully.
+ */
 async function openOverlay() {
   if (!overlay) {
     console.warn("[fts/cs] openOverlay skipped: no overlay");
@@ -156,7 +142,13 @@ async function openOverlay() {
 
   mountOverlay(overlay);
   overlay.query = "";
-  await refreshTabs();
+
+  const rendered = await refreshTabs();
+  if (!rendered) {
+    console.warn("[fts/cs] openOverlay skipped: no tabs rendered");
+    return;
+  }
+
   overlay.focusSearch();
 }
 

@@ -1,33 +1,10 @@
-function sendAllTabs(sendResponse) {
-  chrome.tabs.query({}).then((tabs) => {
-    sendResponse(tabs);
-  });
-}
+import { MESSAGE_TYPES } from "./message_types";
 
-function focusTab(tabIndex) {
-  return chrome.tabs.highlight({ tabs: tabIndex });
-}
-
-function closeTab(tabId) {
-  return chrome.tabs.remove(tabId);
-}
-
-function openOverlayInActiveTab() {
-  chrome.tabs
-    .query({ active: true, currentWindow: true })
-    .then(([activeTab]) => {
-      if (!activeTab?.id) {
-        console.warn("[fts/bg] no active tab id");
-        return;
-      }
-
-      return chrome.tabs.sendMessage(activeTab.id, { action: "openOverlay" });
-    })
-    .catch((error) => {
-      console.error("[fts/bg] openOverlay failed", error);
-    });
-}
-
+/**
+ * This listener is triggered when the user presses the "open-fuzzy-tab-search" command.
+ * It opens the overlay in the active tab.
+ * The command comes from manifest.json
+ */
 chrome.commands.onCommand.addListener((command) => {
   if (command === "open-fuzzy-tab-search") {
     openOverlayInActiveTab();
@@ -35,24 +12,72 @@ chrome.commands.onCommand.addListener((command) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === "getTabs") {
-    sendAllTabs(sendResponse);
-    return true;
-  }
+  switch (message.action) {
+    case MESSAGE_TYPES.GET_TABS:
+      sendAllTabs(sendResponse);
+      return true;
 
-  if (message.action === "highlightTab") {
-    focusTab(message.tabIndex)
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: String(error) }));
-    return true;
-  }
+    case MESSAGE_TYPES.HIGHLIGHT_TAB:
+      focusTab(message.tabIndex)
+        .then(() => sendResponse({ ok: true }))
+        .catch((error) => sendResponse({ ok: false, error: String(error) }));
+      return true;
 
-  if (message.action === "closeTab") {
-    closeTab(message.tabId)
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: String(error) }));
-    return true;
-  }
+    case MESSAGE_TYPES.CLOSE_TAB:
+      closeTab(message.tabId)
+        .then(() => sendResponse({ ok: true }))
+        .catch((error) => sendResponse({ ok: false, error: String(error) }));
+      return true;
 
-  return false;
+    default:
+      return false;
+  }
 });
+
+/**
+ * Finds the active tab and sends a message to open the overlay.
+ * We can't directly append the overlay to the active tab, Background script don't have access to the DOM.
+ * so we send a message to the content script instead.
+ * This function sends the message and forgets about it.
+ *
+ * @fires   MESSAGE_TYPES.OPEN_OVERLAY
+ * @returns {Promise<void>}
+ */
+async function openOverlayInActiveTab() {
+  const [activeTab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+
+  if (activeTab?.id == null) {
+    console.warn("[fts/bg] no active tab id");
+    return;
+  }
+
+  chrome.tabs.sendMessage(activeTab.id, {
+    action: MESSAGE_TYPES.OPEN_OVERLAY,
+  });
+}
+
+/**
+ * @param {(tabs: chrome.tabs.Tab[]) => void} sendResponse
+ */
+function sendAllTabs(sendResponse) {
+  chrome.tabs.query({}).then((tabs) => {
+    sendResponse(tabs);
+  });
+}
+
+/**
+ * @param {number} tabIndex
+ */
+function focusTab(tabIndex) {
+  return chrome.tabs.highlight({ tabs: tabIndex });
+}
+
+/**
+ * @param {number} tabId
+ */
+function closeTab(tabId) {
+  return chrome.tabs.remove(tabId);
+}

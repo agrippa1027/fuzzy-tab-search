@@ -28,3 +28,7 @@ Load the extension as unpacked in Chrome.
 # TODO
 
 ## Fix interacting with the host DOM when the overlay is open.
+
+## Backlog
+
+1. TabSearchItem creates one shadow root for every tab, and every cloned template contains another <style> element
