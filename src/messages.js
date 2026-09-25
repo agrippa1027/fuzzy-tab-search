@@ -1,4 +1,4 @@
-import { MESSAGE_TYPES } from "../message_types";
+import { MESSAGE_TYPES } from "../message_types.js";
 
 function sendMessage(action, payload = {}) {
   return new Promise((resolve, reject) => {
