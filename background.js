@@ -6,6 +6,8 @@ console.debug("[fts/bg] background script loaded");
  * This listener is triggered when the user presses the "open-fuzzy-tab-search" command.
  * It opens the overlay in the active tab.
  * The command comes from manifest.json
+ *
+ * @listens open-fuzzy-tab-search
  */
 chrome.commands.onCommand.addListener((command) => {
   console.debug("[fts/bg] command listener triggered", command);
