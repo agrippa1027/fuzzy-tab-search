@@ -25,18 +25,36 @@ class TabSearchOverlay {
     this.host = document.createElement("div");
     this.host.className = "fts-overlay-host";
 
-    this.shadowRoot = this.host.attachShadow({ mode: "open" });
+    this.shadowRoot = this.host.attachShadow({
+      mode: "open",
+    });
     this.shadowRoot.append(template.content.cloneNode(true));
 
-    this.backdrop = this.shadowRoot.querySelector(".backdrop");
-    this.panel = this.shadowRoot.querySelector(".panel");
-    this.searchInput = this.shadowRoot.querySelector(".search");
-    this.tabList = this.shadowRoot.querySelector(".list");
-    this.restoreFocusTarget = null;
+    this.backdrop = /** @type {HTMLElement} */ (
+      this.shadowRoot.querySelector(".backdrop")
+    );
+    this.panel = /** @type {HTMLElement} */ (
+      this.shadowRoot.querySelector(".panel")
+    );
+
+    this.searchInput = /** @type {HTMLInputElement } */ (
+      this.shadowRoot.querySelector(".search")
+    );
+    this.tabList = /** @type {HTMLElement} */ (
+      this.shadowRoot.querySelector(".list")
+    );
+
+    this.restoreFocusTarget = /** @type {HTMLElement | null} */ null;
+
     this.previousHtmlOverflow = "";
     this.previousBodyOverflow = "";
+
+    /** @type {Array<{ element: HTMLElement, wasInert: boolean }>} */
     this.inertSiblings = [];
 
+    // TODO: I have no clear idea why this code.
+    // looks pretty weird
+    // wtf?
     this.handleDocumentFocus = this.handleDocumentFocus.bind(this);
     this.handleDocumentClick = this.handleDocumentClick.bind(this);
 
@@ -63,6 +81,11 @@ class TabSearchOverlay {
     this.searchInput.value = value;
   }
 
+  /**
+   * Sets the tabs to display in the overlay.
+   * @param {chrome.tabs.Tab[]} tabs
+   * @returns
+   */
   setTabs(tabs) {
     const items = tabs.map((tab) => new TabSearchItem(tab).host);
 
@@ -98,7 +121,7 @@ class TabSearchOverlay {
     document.body.style.overflow = this.previousBodyOverflow;
 
     if (
-      this.restoreFocusTarget &&
+      this.restoreFocusTarget instanceof HTMLElement &&
       typeof this.restoreFocusTarget.focus === "function" &&
       this.restoreFocusTarget.isConnected
     ) {

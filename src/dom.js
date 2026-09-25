@@ -2,7 +2,7 @@ import { TabSearchOverlay } from "./components/tab-search-overlay/index.js";
 
 /**
  * returns a new overlay element or null if the environment is not supported
- * @returns {TabSearchOverlay|null}
+ * @returns {TabSearchOverlay | null}
  */
 export function createOverlay() {
   const isHtmlDocument = document instanceof HTMLDocument;
@@ -17,6 +17,10 @@ export function createOverlay() {
   return new TabSearchOverlay();
 }
 
+/**
+ * @param   {TabSearchOverlay | null} overlay
+ * @returns {boolean}
+ */
 export function isOverlayMounted(overlay) {
   if (!overlay) {
     return false;
@@ -25,6 +29,9 @@ export function isOverlayMounted(overlay) {
   return document.body.contains(overlay.host);
 }
 
+/**
+ * @param {TabSearchOverlay | null} overlay
+ */
 export function mountOverlay(overlay) {
   if (!overlay) {
     console.warn("[fts/dom] mount skipped: no overlay");
@@ -38,6 +45,9 @@ export function mountOverlay(overlay) {
   overlay.open();
 }
 
+/**
+ * @param {TabSearchOverlay | null} overlay
+ */
 export function unmountOverlay(overlay) {
   if (!overlay) {
     console.warn("[fts/dom] unmount skipped: no overlay");

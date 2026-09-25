@@ -18,12 +18,57 @@ import {
 } from "./navigation.js";
 import { filterTabs } from "./search.js";
 
+import { MESSAGE_TYPES } from "../message_types.js";
+
 const overlay = createOverlay();
 
+/** @type {{ tabs: chrome.tabs.Tab[] }} */
 const state = {
   tabs: [],
 };
 
+/**
+ * Listens for messages from the background script MESSAGE_TYPES.OPEN_OVERLAY
+ * and injects the overlay to the document body.
+ */
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === MESSAGE_TYPES.OPEN_OVERLAY) {
+
+    const opened = await openOverlay();
+
+
+
+
+    void openOverlay()
+      .then(() => {
+        sendResponse({
+          ...diagnostics,
+          opened: true,
+          overlayMounted: Boolean(
+            overlay && document.body?.contains(overlay.host),
+          ),
+        });
+      })
+      .catch((error) => {
+        console.error("[fts/cs] openOverlay failed", error);
+        sendResponse({
+          ...diagnostics,
+          opened: false,
+          error: String(error),
+        });
+      });
+
+    return true;
+  }
+
+  return undefined;
+});
+
+/**
+ * Checks if the overlay is open.
+ *
+ * @returns {boolean}
+ */
 function isOpen() {
   return isOverlayMounted(overlay);
 }
@@ -32,9 +77,15 @@ function closeOverlay() {
   unmountOverlay(overlay);
 }
 
+/**
+ * Activates a tab by its index.
+ *
+ * @param   {number}        tabIndex - The index of the tab to activate.
+ * @returns {Promise<void>}
+ */
 async function activateTab(tabIndex) {
   try {
-    highlightTabByIndex(tabIndex);
+    await highlightTabByIndex(tabIndex);
     closeOverlay();
   } catch (error) {
     console.error("Failed to activate tab:", error);
@@ -68,15 +119,22 @@ async function closeCurrentTab() {
   }
 }
 
+/**
+ * Renders the filtered tabs in the overlay.
+ *
+ * @returns {boolean} - Whether the tabs were rendered successfully.
+ */
 function renderTabs() {
   if (!overlay) {
     console.warn("[fts/cs] renderTabs skipped: no overlay");
-    return;
+    return false;
   }
 
   const filteredTabs = filterTabs(state.tabs, overlay.query);
   overlay.setTabs(filteredTabs);
   selectFirstItem(overlay.tabList);
+
+  return true;
 }
 
 async function refreshTabs() {
@@ -87,7 +145,7 @@ async function refreshTabs() {
     console.error("Failed to fetch tabs:", error);
   }
 
-  renderTabs();
+  return renderTabs();
 }
 
 async function openOverlay() {
@@ -112,51 +170,14 @@ if (overlay) {
 
 bindGlobalShortcuts({ isOpen, closeOverlay });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === "openOverlay") {
-    const diagnostics = {
-      hasOverlay: Boolean(overlay),
-      isHtmlDocument: document instanceof HTMLDocument,
-      hasShadowDom:
-        typeof Element !== "undefined" && "attachShadow" in Element.prototype,
-      contentType: document.contentType,
-      readyState: document.readyState,
-      bodyExists: Boolean(document.body),
-      href: location.href,
-    };
-
-    void openOverlay()
-      .then(() => {
-        sendResponse({
-          ...diagnostics,
-          opened: true,
-          overlayMounted: Boolean(
-            overlay && document.body?.contains(overlay.host),
-          ),
-        });
-      })
-      .catch((error) => {
-        console.error("[fts/cs] openOverlay failed", error);
-        sendResponse({
-          ...diagnostics,
-          opened: false,
-          error: String(error),
-        });
-      });
-
-    return true;
-  }
-
-  return undefined;
-});
-
 if (overlay) {
-  bindSearchShortcuts({ isOpen }, {
-    selectCurrent: () => clickSelectedItem(overlay.tabList),
-    selectPrevious: () => moveSelection(overlay.tabList, "previous"),
-    selectNext: () => moveSelection(overlay.tabList, "next"),
-    closeCurrent: () => {
+  bindSearchShortcuts(
+    isOpen,
+    () => clickSelectedItem(overlay.tabList),
+    () => moveSelection(overlay.tabList, "previous"),
+    () => moveSelection(overlay.tabList, "next"),
+    () => {
       void closeCurrentTab();
     },
-  });
+  );
 }

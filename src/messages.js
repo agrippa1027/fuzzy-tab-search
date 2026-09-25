@@ -1,3 +1,5 @@
+import { MESSAGE_TYPES } from "../message_types";
+
 function sendMessage(action, payload = {}) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ action, ...payload }, (response) => {
@@ -15,19 +17,29 @@ function sendMessage(action, payload = {}) {
   });
 }
 
-function postMessage(action, payload = {}) {
-  chrome.runtime.sendMessage({ action, ...payload });
-}
-
+/**
+ * Fetches the list of tabs from the background script.
+ * @returns {Promise<chrome.tabs.Tab[]>}
+ */
 export async function getTabs() {
-  const tabs = await sendMessage("getTabs");
+  const tabs = await sendMessage(MESSAGE_TYPES.GET_TABS);
   return Array.isArray(tabs) ? tabs : [];
 }
 
-export function highlightTab(tabIndex) {
-  postMessage("highlightTab", { tabIndex });
+/**
+ * Highlights a tab by its index.
+ * @param   {number}      tabIndex - The index of the tab to highlight.
+ * @returns {Promise<*>}
+ */
+export async function highlightTab(tabIndex) {
+  return sendMessage(MESSAGE_TYPES.HIGHLIGHT_TAB, { tabIndex });
 }
 
+/**
+ * Closes a tab by its ID.
+ * @param   {number}      tabId - The ID of the tab to close.
+ * @returns {Promise<*>}
+ */
 export function closeTab(tabId) {
-  return sendMessage("closeTab", { tabId });
+  return sendMessage(MESSAGE_TYPES.CLOSE_TAB, { tabId });
 }

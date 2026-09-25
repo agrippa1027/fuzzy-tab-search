@@ -37,7 +37,8 @@ export class TabSearchItem {
 
     this.titleElement.textContent = tab?.title || "untitled";
     this.hostnameElement.textContent = getHostname(tab?.url);
-    this.badgeElement.textContent = tab?.index != null ? `#${tab.index + 1}` : "";
+    this.badgeElement.textContent =
+      tab?.index != null ? `#${tab.index + 1}` : "";
     this.button.title = `${this.hostnameElement.textContent} : ${this.titleElement.textContent}`;
 
     this.host.addEventListener("click", () => {
