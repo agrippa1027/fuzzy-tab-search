@@ -16,6 +16,13 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
+/**
+ * Listens for messages from the content script.
+ *
+ * @listens MESSAGE_TYPES.GET_TABS
+ * @listens MESSAGE_TYPES.HIGHLIGHT_TAB
+ * @listens MESSAGE_TYPES.CLOSE_TAB
+ */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.action) {
     case MESSAGE_TYPES.GET_TABS:

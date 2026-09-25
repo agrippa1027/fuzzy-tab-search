@@ -28,3 +28,4 @@ Load the extension as unpacked in Chrome.
 # TODO
 
 - [ ] TabSearchItem creates one shadow root for every tab, and every cloned template contains another <style> element
+- [ ] Recent tabs are shown at the top of the overlay

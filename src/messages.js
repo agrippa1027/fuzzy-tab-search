@@ -1,5 +1,12 @@
 import { MESSAGE_TYPES } from "../message_types.js";
 
+/**
+ * Sends a message to the background script.
+ *
+ * @param   {string}      action - The action to perform.
+ * @param   {object}      [payload] - The payload to send.
+ * @returns {Promise<*>}
+ */
 function sendMessage(action, payload = {}) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ action, ...payload }, (response) => {
