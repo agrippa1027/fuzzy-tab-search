@@ -25,6 +25,9 @@ chrome.commands.onCommand.addListener((command) => {
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.action) {
+    case MESSAGE_TYPES.GET_TABS:
+      sendAllTabs(sendResponse);
+      return true;
     case MESSAGE_TYPES.HIGHLIGHT_TAB:
       focusTab(message.tabIndex)
         .then(() => sendResponse({ ok: true }))

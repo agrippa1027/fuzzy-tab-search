@@ -41,3 +41,12 @@ export async function highlightTab(tabIndex) {
 export function closeTab(tabId) {
   return sendMessage(MESSAGE_TYPES.CLOSE_TAB, { tabId });
 }
+
+/**
+ * Fetches the list of tabs from the background script.
+ * @returns {Promise<chrome.tabs.Tab[]>}
+ */
+export async function getTabs() {
+  const tabs = await sendMessage(MESSAGE_TYPES.GET_TABS);
+  return Array.isArray(tabs) ? tabs : [];
+}

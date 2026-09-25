@@ -7,6 +7,7 @@ import {
 import { bindGlobalShortcuts, bindSearchShortcuts } from "./keyboard.js";
 import {
   closeTab as closeTabById,
+  getTabs,
   highlightTab as highlightTabByIndex,
 } from "./messages.js";
 import {
@@ -20,6 +21,28 @@ import { filterTabs } from "./search.js";
 import { MESSAGE_TYPES } from "../message_types.js";
 
 const overlay = createOverlay();
+
+if (overlay) {
+  overlay.searchInput.addEventListener("input", renderTabs);
+  overlay.addEventListener("overlay-close", closeOverlay);
+  overlay.addEventListener("tab-activate", (event) => {
+    void activateTab(event.detail.tab.index);
+  });
+}
+
+bindGlobalShortcuts({ isOpen, closeOverlay });
+
+if (overlay) {
+  bindSearchShortcuts(
+    isOpen,
+    () => clickSelectedItem(overlay.tabList),
+    () => moveSelection(overlay.tabList, "previous"),
+    () => moveSelection(overlay.tabList, "next"),
+    () => {
+      void closeCurrentTab();
+    },
+  );
+}
 
 // This is will be deprecated
 /** @type {{ tabs: chrome.tabs.Tab[] }} */
@@ -87,7 +110,7 @@ async function closeCurrentTab() {
 
   try {
     await closeTabById(tabId);
-    renderTabs();
+    await refreshTabs();
     overlay.focusSearch();
   } catch (error) {
     console.error("Failed to close tab:", error);
@@ -140,24 +163,19 @@ async function openOverlay(tabs) {
   overlay.focusSearch();
 }
 
-if (overlay) {
-  overlay.searchInput.addEventListener("input", renderTabs);
-  overlay.addEventListener("overlay-close", closeOverlay);
-  overlay.addEventListener("tab-activate", (event) => {
-    void activateTab(event.detail.tab.index);
-  });
-}
+/**
+ * Refreshes the list of tabs by fetching them from the background script.
+ *
+ * @returns {Promise<boolean>} - Whether the tabs were refreshed successfully.
+ */
 
-bindGlobalShortcuts({ isOpen, closeOverlay });
+async function refreshTabs() {
+  try {
+    state.tabs = await getTabs();
+  } catch (error) {
+    state.tabs = [];
+    console.error("Failed to fetch tabs:", error);
+  }
 
-if (overlay) {
-  bindSearchShortcuts(
-    isOpen,
-    () => clickSelectedItem(overlay.tabList),
-    () => moveSelection(overlay.tabList, "previous"),
-    () => moveSelection(overlay.tabList, "next"),
-    () => {
-      void closeCurrentTab();
-    },
-  );
+  return renderTabs();
 }
