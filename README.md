@@ -4,7 +4,9 @@ Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the C
 
 Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography used in Daily Log.
 
-![Fuzzy Tab Search in Firefox with sample tabs, the selected URL, and keyboard actions](store/01-tabs.png)
+[![Firefox demo showing a fuzzy search for nvim, pinning and switching to a tab, then finding and closing a duplicate](docs/demo.gif)](https://raw.githubusercontent.com/agrippa1027/fuzzy-tab-search/main/docs/demo.mp4)
+
+[Watch the 17-second Firefox demo (MP4)](https://raw.githubusercontent.com/agrippa1027/fuzzy-tab-search/main/docs/demo.mp4) · [View a still screenshot](store/01-tabs.png)
 
 ## Try it in Firefox
 
