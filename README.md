@@ -1,8 +1,10 @@
-# Fuzzy Tab Search
+# Fuzzy Tab Search — a keyboard tab switcher for Firefox and Chrome
 
-Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the Control (⌃) key. Pinned tabs appear first, even in search results. The picker opens with your previous tab selected so you can press **Enter** to switch back.
+Press **Ctrl + Shift + Space** to search open tabs across windows by title or URL. Type a few letters like `gh pull` to find a GitHub pull request, or type `@dupes` to see duplicate tabs. Press **Enter** to switch to the selected tab.
 
-Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography used in Daily Log.
+To jump back to your previous tab, open the picker and press **Enter** without typing. Pinned tabs appear first, but the previous tab is already selected. On macOS, use the Control (⌃) key.
+
+[Build for Chrome or Firefox](#builds-and-checks) · [Find duplicate tabs](https://www.afsal.lk/blog/find-duplicate-tabs) · [Keys](#keys) · [Privacy](PRIVACY.md)
 
 [![Firefox demo showing a fuzzy search for nvim, pinning and switching to a tab, then finding and closing a duplicate](docs/demo.gif)](https://raw.githubusercontent.com/agrippa1027/fuzzy-tab-search/main/docs/demo.mp4)
 
@@ -64,9 +66,18 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 
 ## Builds and checks
 
-- `pnpm run build` produces unpacked builds in `dist/firefox` and `dist/chrome`. Only the packaged extension files go into those folders.
+With Node.js and pnpm 12.8.1 installed, run these commands from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
 - In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
 - In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
+
+### Development checks
+
 - `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
 - `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, restricted pages and the YouTube search URL. The test blocks outbound HTTPS locally.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
@@ -74,6 +85,8 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
 
 ## How it works
+
+The picker is inspired by Telescope for Neovim and uses the Hubbamax colors and Maple Mono typography from [daily-log.nvim](https://github.com/agrippa1027/daily-log.nvim).
 
 The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. There is no persistent site access, remote favicon loading, telemetry or extension-managed search history. Private and regular tab lists stay separate.
 
