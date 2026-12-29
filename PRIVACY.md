@@ -14,6 +14,10 @@ Tab matching takes place on your device. The extension keeps its working list an
 
 When you choose a tab action, your browser switches, pins, mutes or closes that tab as requested. When you choose **Copy URL**, the extension writes the selected address to your system clipboard. It never reads the clipboard. Your browser and operating system control any history or synchronization of browser actions and clipboard contents.
 
+## Limited use
+
+Fuzzy Tab Search uses tab information and search text only to help you find and manage open tabs. Its use and handling of this data follow the Chrome Web Store User Data Policy, including the [Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use). The extension does not use data for advertising, profiling, credit decisions or lending.
+
 ## Questions
 
 Contact the maintainer through [the project’s issue tracker](https://github.com/agrippa1027/fuzzy-tab-search/issues). Issues are public. Please leave out private URLs, tab titles and other personal information.
