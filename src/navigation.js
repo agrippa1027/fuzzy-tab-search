@@ -14,9 +14,12 @@ export class Picker {
 
   /** @param {chrome.tabs.Tab[]} tabs @param {number} windowId */
   refresh(tabs, windowId) {
-    const id = this.selected?.tab.id;
     this.currentWindowId = windowId;
     this.index = createIndex(tabs, windowId);
+    // Enter on open still switches back even when pins occupy the first rows.
+    const id =
+      this.selected?.tab.id ??
+      (this.query || this.scope ? undefined : this.index.previousTabId);
     this.results = this.index.search(this.query, this.scope);
     // Preserve the same tab through reorders. After close, choose its
     // successor, or the last remaining row if the tab was at the end.

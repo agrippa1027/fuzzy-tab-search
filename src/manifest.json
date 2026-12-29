@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Fuzzy Tab Search",
   "version": "1.1.0",
-  "description": "Find, switch, pin, mute and close tabs across windows with a keyboard-first fuzzy picker.",
+  "description": "Find and manage tabs across windows, or press Tab to search a suggested site in a new tab.",
   "permissions": ["tabs", "activeTab", "scripting"],
   "icons": {
     "16": "icons/16.png",
@@ -20,7 +20,7 @@
     "gecko": {
       "id": "fuzzy-tab-search@afsalahamed07.github.io",
       "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": { "required": ["searchTerms"] }
     }
   },
   "commands": {

@@ -6,7 +6,7 @@ function ids(results) {
   return results.map(({ tab }) => tab.id);
 }
 
-test("empty queries use MRU and leave only the current tab for last", () => {
+test("empty queries use MRU and leave the current tab last within its group", () => {
   const tabs = Object.freeze([
     { id: 1, windowId: 1, active: true, lastAccessed: 40 },
     { id: 2, windowId: 2, active: true, lastAccessed: 30 },
@@ -17,6 +17,34 @@ test("empty queries use MRU and leave only the current tab for last", () => {
   assert.deepEqual(ids(search("  ")), [2, 4, 3, 1]);
   assert.deepEqual(ids(search("@here")), [4, 3, 1]);
   assert.equal(search("")[0].tab, tabs[1]);
+});
+
+test("pinned tabs come first across windows, filters and fuzzy matches", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, windowId: 1, title: "Git", lastAccessed: 30 },
+      {
+        id: 2,
+        windowId: 2,
+        title: "Great Ideas Today",
+        pinned: true,
+        lastAccessed: 20,
+      },
+      { id: 3, windowId: 1, title: "GitHub", pinned: true, lastAccessed: 10 },
+      {
+        id: 4,
+        windowId: 1,
+        title: "Mail",
+        pinned: true,
+        active: true,
+        lastAccessed: 40,
+      },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("")), [2, 3, 4, 1]);
+  assert.deepEqual(ids(search("@here")), [3, 4, 1]);
+  assert.deepEqual(ids(search("git")), [3, 2, 1]);
 });
 
 test("rank by whole fields, prefixes, word starts and subsequences, then MRU", () => {

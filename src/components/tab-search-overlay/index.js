@@ -1,6 +1,7 @@
 import { shortcut } from "../../keyboard.js";
 import { connectPicker } from "../../messages.js";
 import { Picker } from "../../navigation.js";
+import { suggestSite } from "../../sites.js";
 import { icon } from "../icons.js";
 import { highlight } from "../tab-search-item/index.js";
 import { TabList } from "./list.js";
@@ -17,6 +18,8 @@ const emptyMessages = new Map([
   ["@dupes", "No duplicate URLs"],
 ]);
 
+/** @typedef {import("../../sites.js").Site} Site */
+
 export class TabSearchOverlay {
   picker = new Picker();
   events = new AbortController();
@@ -24,6 +27,8 @@ export class TabSearchOverlay {
   root = this.host.attachShadow({ mode: "closed" });
   busy = false;
   total = 0;
+  /** @type {Site | undefined} */
+  target;
   /** @type {number | undefined} */
   confirmation;
   /** @type {number | undefined} */
@@ -130,7 +135,7 @@ export class TabSearchOverlay {
       (event) => {
         if (!event.isTrusted || document.activeElement !== this.host) return;
         event.stopImmediatePropagation();
-        const action = shortcut(event, this.input);
+        const action = shortcut(event, this.input, !!this.target);
         if (!action) return;
         event.preventDefault();
         if (
@@ -169,6 +174,7 @@ export class TabSearchOverlay {
   /** @param {string} [scope] */
   search(scope) {
     this.message("");
+    if (this.target) return;
     this.picker.search(this.input.value, scope);
     this.render();
     if (scope !== undefined) {
@@ -180,7 +186,76 @@ export class TabSearchOverlay {
     }
   }
 
+  get suggestion() {
+    const { query, scope } = this.picker;
+    return this.target || scope ? undefined : suggestSite(query);
+  }
+
+  renderSuggestion() {
+    const { query } = this.picker;
+    const site = this.suggestion;
+    const button = this.el("#suggestion");
+    button.hidden = !site;
+    this.el(".cycle").hidden = !!site;
+    const completion = this.el(".completion");
+    completion.replaceChildren();
+    this.input.removeAttribute("aria-describedby");
+    if (!site) return;
+
+    this.el("#suggestion .name").textContent = "Search " + site.name;
+    this.el("#suggestion .via").hidden = !site.viaGoogle;
+    this.input.setAttribute("aria-describedby", "suggestion");
+    // Paint the untyped suffix without changing the input or tab matches.
+    const text = [site.name, site.host].find((value) =>
+      value.toLowerCase().startsWith(query.toLowerCase()),
+    );
+    if (text && text.length > query.length) {
+      const prefix = document.createElement("span");
+      prefix.textContent = query;
+      completion.append(prefix, text.slice(query.length));
+    }
+  }
+
+  /** @param {Site} [site] */
+  setSite(site) {
+    // Keep the tab query, filter and selection intact until the user returns.
+    this.target = site;
+    this.message("");
+    this.dialog.classList.toggle("site-mode", !!site);
+    this.el(".target").hidden = !site;
+    this.el(".target .name").textContent = site?.name ?? "";
+    this.el(".target .via").hidden = !site?.viaGoogle;
+    this.input.value = site ? "" : this.picker.query;
+    this.input.placeholder = site ? "Search…" : "Search tabs…";
+    this.input.setAttribute(
+      "aria-label",
+      site
+        ? "Search " + site.name + (site.viaGoogle ? " via Google" : "")
+        : "Search open tabs",
+    );
+    this.input.setAttribute("aria-expanded", String(!site));
+    this.updateBackButton();
+    if (site) {
+      this.input.removeAttribute("aria-activedescendant");
+      this.el("footer [data-action=help] kbd").textContent = "Ctrl /";
+      this.renderSuggestion();
+    } else this.render();
+    this.input.focus();
+  }
+
+  updateBackButton() {
+    const back = !this.help.hidden || !!this.target;
+    this.el("footer [data-action=dismiss] span").textContent = back
+      ? "back"
+      : "dismiss";
+    const button = this.el(".prompt [data-action=dismiss]");
+    button.title = back ? "Back (Esc)" : "Dismiss (Esc)";
+    button.setAttribute("aria-label", button.title);
+  }
+
   render() {
+    if (this.target) return;
+    this.renderSuggestion();
     const { results, scope } = this.picker;
     this.el(".count strong").textContent = String(results.length);
     this.el(".count span").textContent = " / " + this.total;
@@ -240,6 +315,7 @@ export class TabSearchOverlay {
     note.textContent = text;
     note.classList.toggle("error", error);
     this.el(".keys").hidden = !!text;
+    this.el(".submit").hidden = !this.target || !!text;
     if (text) this.timeout = window.setTimeout(() => this.message(""), 3000);
   }
 
@@ -248,12 +324,12 @@ export class TabSearchOverlay {
     if (action === "help" || (action === "dismiss" && !this.help.hidden)) {
       this.help.hidden = !this.help.hidden;
       this.input.readOnly = !this.help.hidden;
-      this.input.setAttribute("aria-expanded", String(this.help.hidden));
+      this.input.setAttribute(
+        "aria-expanded",
+        String(this.help.hidden && !this.target),
+      );
       this.dialog.classList.toggle("help-open", !this.help.hidden);
-      this.el("footer [data-action=dismiss] span").textContent = this.help
-        .hidden
-        ? "dismiss"
-        : "back";
+      this.updateBackButton();
       this.message("");
       return;
     }
@@ -263,6 +339,21 @@ export class TabSearchOverlay {
       if (action === "page-down") this.help.scrollTop += this.help.clientHeight;
       if (action === "page-up") this.help.scrollTop -= this.help.clientHeight;
       return;
+    }
+    if (this.target) {
+      if (action === "dismiss" || action === "leave-site" || action === "back")
+        return this.setSite();
+      if (action === "clear") {
+        this.input.value = "";
+        this.message("");
+      }
+      if (action === "activate" && this.input.value.trim())
+        return void this.submitSearch(this.target.host);
+      return;
+    }
+    if (action === "forward") {
+      const site = this.suggestion;
+      if (site) return this.setSite(site);
     }
     const { picker, scopes } = this;
     switch (action) {
@@ -301,6 +392,23 @@ export class TabSearchOverlay {
       case "activate":
       case "copy":
         return void this.run(action);
+    }
+  }
+
+  /** @param {string} host */
+  async submitSearch(host) {
+    if (this.busy || !this.connection) return;
+    this.busy = true;
+    try {
+      await this.connection.search(host, this.input.value);
+      this.close();
+    } catch (error) {
+      this.message(
+        error instanceof Error ? error.message : "Could not open tab",
+        true,
+      );
+    } finally {
+      this.busy = false;
     }
   }
 

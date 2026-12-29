@@ -158,6 +158,7 @@ export function createIndex(tabs, currentWindowId) {
   /** @param {Tab} tab */
   const isCurrent = (tab) =>
     Number(tab.active === true && tab.windowId === currentWindowId);
+  const hasPinned = tabs.some((tab) => tab.pinned);
   const seen = new Set();
   const duplicates = new Set();
   for (const { url } of tabs) {
@@ -224,10 +225,16 @@ export function createIndex(tabs, currentWindowId) {
         },
       });
     }
-    // Stable sort preserves MRU order among equally relevant results.
-    if (terms.length) results.sort((a, b) => b.score - a.score);
+    // Rank matches within each group, preserving MRU order for ties.
+    if (terms.length || hasPinned) {
+      results.sort(
+        (a, b) =>
+          Number(!!b.result.tab.pinned) - Number(!!a.result.tab.pinned) ||
+          b.score - a.score,
+      );
+    }
     return results.map(({ result }) => result);
   }
 
-  return { search };
+  return { search, previousTabId: entries[0]?.tab.id };
 }

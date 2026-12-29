@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { suggestSite } from "../src/sites.js";
 import {
   setImmediate as flush,
   setTimeout as delay,
@@ -236,4 +237,37 @@ test("resubscribes after worker suspension without leaking extra listeners", asy
   assert.equal(api.tabs.onUpdated.size(), 1);
   picker.disconnect();
   assert.equal(api.tabs.onUpdated.size(), 0);
+});
+
+test("site searches create active tabs in the sender's window and reject invalid requests", async () => {
+  const { open, calls, sender, connect } = await setup();
+  const picker = connect();
+  await picker.search(suggestSite("you").host, "a & b");
+  await assert.rejects(picker.search("example.org", " "), /Invalid/);
+  await assert.rejects(picker.search("https://example.org", "test"), /Invalid/);
+  picker.disconnect();
+  await assert.rejects(picker.search("google.com", "another"), /closed/);
+
+  sender.tab = open[2];
+  const privatePicker = connect();
+  await privatePicker.search(suggestSite("goo").host, "example");
+  assert.deepEqual(calls, [
+    [
+      "create",
+      {
+        windowId: 1,
+        active: true,
+        url: "https://www.youtube.com/results?search_query=a+%26+b",
+      },
+    ],
+    [
+      "create",
+      {
+        windowId: 3,
+        active: true,
+        url: "https://www.google.com/search?q=example",
+      },
+    ],
+  ]);
+  privatePicker.disconnect();
 });

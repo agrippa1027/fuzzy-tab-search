@@ -1,5 +1,5 @@
-/** @param {KeyboardEvent} event @param {HTMLInputElement} input */
-export function shortcut(event, input) {
+/** @param {KeyboardEvent} event @param {HTMLInputElement} input @param {boolean} [inSite] */
+export function shortcut(event, input, inSite = false) {
   if (event.isComposing || event.altKey || event.metaKey) return;
   if (event.ctrlKey && !event.shiftKey) {
     switch (event.key.toLowerCase()) {
@@ -30,8 +30,12 @@ export function shortcut(event, input) {
       return "dismiss";
     case "Tab":
       return event.shiftKey ? "back" : "forward";
+    case "Backspace":
+      return inSite && !input.value && !input.readOnly
+        ? "leave-site"
+        : undefined;
     case "?":
-      return !input.value || input.readOnly ? "help" : undefined;
+      return (!inSite && !input.value) || input.readOnly ? "help" : undefined;
     case "ArrowUp":
       return "previous";
     case "ArrowDown":

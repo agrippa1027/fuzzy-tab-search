@@ -1,22 +1,41 @@
 <dialog aria-label="Fuzzy Tab Search">
   <div class="prompt">
-    <input
-      class="search"
-      type="text"
-      role="combobox"
-      aria-label="Search open tabs"
-      maxlength="512"
-      aria-expanded="true"
-      aria-autocomplete="list"
-      aria-controls="results"
-      placeholder="Search tabs…"
-      autocomplete="off"
-      autofocus
-      spellcheck="false"
-      autocorrect="off"
-      autocapitalize="off"
-      dir="auto"
-    />
+    <button
+      class="target"
+      data-action="leave-site"
+      title="Back to tabs (Esc)"
+      hidden
+    >
+      <span data-icon="search"></span>
+      <span class="name"></span>
+      <span class="via" hidden>via Google</span>
+      <span data-icon="close"></span>
+    </button>
+    <div class="entry">
+      <input
+        class="search"
+        type="text"
+        role="combobox"
+        aria-label="Search open tabs"
+        maxlength="512"
+        aria-expanded="true"
+        aria-autocomplete="both"
+        aria-controls="results"
+        placeholder="Search tabs…"
+        autocomplete="off"
+        autofocus
+        spellcheck="false"
+        autocorrect="off"
+        autocapitalize="off"
+        dir="auto"
+      />
+      <span class="completion" aria-hidden="true"></span>
+    </div>
+    <button id="suggestion" data-action="forward" aria-live="polite" hidden>
+      <kbd>Tab</kbd>
+      <span class="name"></span>
+      <span class="via" hidden>via Google</span>
+    </button>
     <div class="count" role="status"><strong></strong><span></span></div>
     <button
       data-action="dismiss"
@@ -72,8 +91,6 @@
           <dt>Ctrl /</dt>
           <dd>Toggle help</dd>
         </dl>
-      </section>
-      <section>
         <h2>Search by title and URL</h2>
         <dl>
           <dt>gh pull</dt>
@@ -81,7 +98,22 @@
           <dt>"pull request"</dt>
           <dd>Exact phrase</dd>
         </dl>
-        <h2>Combine filters</h2>
+      </section>
+      <section>
+        <h2>Search a site</h2>
+        <dl>
+          <dt>you → Tab</dt>
+          <dd>Search YouTube</dd>
+          <dt>goo → Tab</dt>
+          <dd>Search Google</dd>
+          <dt>example.org → Tab</dt>
+          <dd>Search via Google</dd>
+          <dt>Enter</dt>
+          <dd>Search in a new tab</dd>
+          <dt>Esc</dt>
+          <dd>Back to tabs</dd>
+        </dl>
+        <h2>Tab filters</h2>
         <dl>
           <dt>@here</dt>
           <dd>This window</dd>
@@ -125,6 +157,9 @@
       <button data-action="close"><kbd>Ctrl X</kbd> close</button>
       <button data-action="copy"><kbd>Ctrl Y</kbd> copy URL</button>
     </div>
+    <button class="submit" data-action="activate" hidden>
+      <kbd>Enter</kbd> search <span>in new tab</span>
+    </button>
     <span class="notice" role="status"></span>
     <button data-action="help"><kbd>?</kbd> help</button>
     <button data-action="dismiss"><kbd>Esc</kbd> <span>dismiss</span></button>

@@ -1,6 +1,6 @@
 # Fuzzy Tab Search
 
-Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the Control (⌃) key. Press **Enter** with an empty search to jump straight back to your previous tab.
+Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the Control (⌃) key. Pinned tabs appear first, even in search results. The picker opens with your previous tab selected so you can press **Enter** to switch back.
 
 Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography used in Daily Log.
 
@@ -36,21 +36,29 @@ Combine the visible filters with any of these terms, such as `@here @pinned docs
 | `@sleeping` | Unloaded tabs                                           |
 | `@dupes`    | All copies of an identical, nonempty URL across windows |
 
+## Search a site
+
+In **All tabs**, type `you`, press **Tab** when YouTube appears, type a query and press **Enter**. The results open in a new tab in the same window. Pressing Enter before Tab still switches to the selected open tab.
+
+Suggestions start after two letters. The built-in list includes Google, YouTube, Reddit, DuckDuckGo, Bing, Brave Search, GitHub, Wikipedia, Stack Overflow, Amazon and npm.
+
+For another site, type a full domain such as `example.org`. The **via Google** label means the picker will use Google's `site:` filter. Suggestions stay local and use no browsing history. Only submitting a search sends the query to the named destination.
+
 ## Keys
 
 | Key                               | Action                                                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | ↑ / ↓ or Ctrl P / Ctrl N          | Move through results                                                                                                |
 | Page Up / Page Down               | Move a page                                                                                                         |
-| Tab / Shift Tab                   | Cycle filters                                                                                                       |
-| Enter                             | Switch to the selected tab and focus its window                                                                     |
+| Tab / Shift Tab                   | Tab accepts a suggested site when shown. Otherwise, cycle filters forward or backward                               |
+| Enter                             | Switch to the selected tab or submit a site search in a new tab                                                     |
 | Ctrl S                            | Pin or unpin                                                                                                        |
 | Ctrl M                            | Mute or unmute                                                                                                      |
 | Ctrl Y                            | Copy the URL where clipboard access is available                                                                    |
 | Ctrl X                            | Close the tab. Repeat within three seconds for a pinned or current tab. With text selected this cuts the selection. |
 | Ctrl U                            | Clear the search and keep the selected filter                                                                       |
 | ? with an empty search, or Ctrl / | Show shortcuts and search examples                                                                                  |
-| Esc                               | Back out of help or dismiss the picker                                                                              |
+| Esc                               | Return from help or site search, or dismiss the picker. Backspace in an empty site search also goes back              |
 
 The Ctrl shortcuts use the Control key on macOS. You can also open the picker from the toolbar. To change the browser shortcut, use **Manage Extension Shortcuts** in Firefox's Add-ons Manager or `chrome://extensions/shortcuts` in Chrome.
 
@@ -60,17 +68,18 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 - In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
 - In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
 - `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
-- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, and restricted pages.
+- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, restricted pages and the YouTube search URL. The test blocks outbound HTTPS locally.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
 
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
 
 ## How it works
 
-The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. There is no persistent site access, remote favicon loading, telemetry or saved search history. Private and regular tab lists stay separate.
+The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. There is no persistent site access, remote favicon loading, telemetry or extension-managed search history. Private and regular tab lists stay separate.
 
 - `src/background.js` targets stable tab IDs and subscribes to tab changes while the picker is open.
 - `src/messages.js` handles the connection and action responses. `src/index.js` mounts the same UI in the page or in a fallback extension tab.
 - `src/search.js` indexes each tab snapshot once. `src/navigation.js` keeps the selected tab stable as other tabs move or close.
+- `src/sites.js` matches site prefixes against the built-in list and builds search URLs.
 - `src/components/` renders a native modal dialog in a single closed shadow root. The list keeps only nearby rows and the active option mounted.
 - `src/manifest.json` is the Firefox source. Webpack generates a separate Chrome service worker manifest. Both builds have zero runtime package dependencies.

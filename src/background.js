@@ -1,4 +1,5 @@
 import { PICKER_PORT, RUN, TOGGLE } from "./message-types.js";
+import { searchUrl } from "./sites.js";
 
 const api = typeof browser !== "undefined" ? browser : chrome;
 const { runtime, tabs } = api;
@@ -93,9 +94,18 @@ async function runAction(action, tabId, incognito) {
   }
 }
 
+/** @param {{host: string, query: string}} request @param {number} windowId */
+async function searchSite({ host, query }, windowId) {
+  await tabs.create({ windowId, active: true, url: searchUrl(host, query) });
+}
+
 runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type !== RUN || sender.id !== runtime.id || !sender.tab) return;
-  runAction(message.action, message.tabId, sender.tab.incognito).then(
+  const task =
+    message.action === "search"
+      ? searchSite(message, sender.tab.windowId)
+      : runAction(message.action, message.tabId, sender.tab.incognito);
+  task.then(
     () => respond({ ok: true }),
     (error) => respond({ ok: false, error: error.message }),
   );

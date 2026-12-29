@@ -36,6 +36,21 @@ test("one-step movement wraps and page movement stops at the edges", () => {
   assert.equal(picker.selected.tab.id, 1);
 });
 
+test("opening selects the previous tab and follows it through pin and unpin", () => {
+  const picker = new Picker();
+  const previous = { ...tabs[3], lastAccessed: 20 };
+  const pinned = { ...tabs[0], lastAccessed: 10 };
+  picker.refresh([previous, pinned], 1);
+  assert.equal(picker.position, 1);
+  assert.equal(picker.selected.tab.id, previous.id);
+  picker.refresh([{ ...previous, pinned: true }, pinned], 1);
+  assert.equal(picker.position, 0);
+  assert.equal(picker.selected.tab.id, previous.id);
+  picker.refresh([previous, pinned], 1);
+  assert.equal(picker.position, 1);
+  assert.equal(picker.selected.tab.id, previous.id);
+});
+
 test("live filters track IDs through reorders, pin changes and closing the last result", () => {
   const picker = new Picker();
   picker.refresh(tabs, 1);
@@ -67,4 +82,16 @@ test("shortcuts preserve IME composition, normal Cut and URL queries", () => {
   input.selectionStart = input.selectionEnd;
   assert.equal(shortcut(ctrlX, input), "close");
   assert.equal(shortcut({ ...ctrlX, metaKey: true }, input), undefined);
+});
+
+test("site mode keeps literal questions and only exits on an empty Backspace", () => {
+  const input = { value: "" };
+  const backspace = { key: "Backspace" };
+  assert.equal(shortcut({ key: "Tab" }, input), "forward");
+  assert.equal(shortcut({ key: "Tab", isComposing: true }, input), undefined);
+  assert.equal(shortcut(backspace, input), undefined);
+  assert.equal(shortcut(backspace, input, true), "leave-site");
+  assert.equal(shortcut({ key: "?" }, input, true), undefined);
+  input.value = "q";
+  assert.equal(shortcut(backspace, input, true), undefined);
 });

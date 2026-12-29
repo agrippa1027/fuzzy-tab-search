@@ -61,6 +61,7 @@ async function smoke(call, origin) {
   const navigate = (url) => call("WebDriver:Navigate", { url });
   const windows = () => call("WebDriver:GetWindowHandles");
   const escape = "\ue00c",
+    tab = "\ue004",
     enter = "\ue007";
   const keys = (...values) =>
     call("WebDriver:PerformActions", {
@@ -148,15 +149,55 @@ async function smoke(call, origin) {
   }
   await checkFallback("", target);
   await checkFallback("dcy", decoy);
+
+  // Enter still switches to the matching open tab before accepting a site.
+  await toggle();
+  await waitFor("picker with a matching YouTube tab", () => read(mounted));
+  for (const char of "you") await keys(char);
+  await keys(enter);
+  await switchTo(first, false);
+  await waitFor("switch to the existing tab", focused);
+
+  await toggle();
+  await waitFor("site picker focus", () => read(mounted));
+  for (const char of "you") await keys(char);
+  await keys(tab);
+  await keys(enter); // Empty searches must keep the picker open.
+  await keys(escape);
+  await waitFor("return to the previous tab query", () => read(mounted));
+  await keys(tab);
+  for (const char of "test mix") await keys(char);
+  await keys(enter);
+  await waitFor(
+    "new search tab",
+    async () => (await windows()).length > before.length,
+  );
+  const result = (await windows()).find((id) => !before.includes(id));
+  await switchTo(result, false);
+  await waitFor(
+    "YouTube search URL",
+    async () =>
+      (await call("WebDriver:GetCurrentURL")) ===
+      "https://www.youtube.com/results?search_query=test+mix",
+  );
 }
 
 const pages = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.setHeader("Content-Security-Policy", "default-src 'none'");
+  const title =
+    request.url === "/zanzibar"
+      ? "Zanzibar"
+      : request.url === "/origin"
+        ? "YouTube test tab"
+        : "Test page";
   response.end(
-    `<!doctype html><title>${request.url === "/zanzibar" ? "Zanzibar" : "Test page"}</title><input id="seed" autofocus>`,
+    `<!doctype html><title>${title}</title><input id="seed" autofocus>`,
   );
 });
+// Reject HTTPS connections locally. Verify the destination without contacting
+// a search provider or depending on an internet connection.
+pages.on("connect", (_, socket) => socket.destroy());
 let runner, socket;
 try {
   const origin = "http://127.0.0.1:" + (await listen(pages));
@@ -168,7 +209,12 @@ try {
   runner = await cmd.run({
     sourceDir: "dist/firefox",
     args: ["-headless", "--marionette", "--remote-allow-system-access"],
-    pref: { "marionette.port": port },
+    pref: {
+      "marionette.port": port,
+      "network.proxy.type": 1,
+      "network.proxy.ssl": "127.0.0.1",
+      "network.proxy.ssl_port": pages.address().port,
+    },
     startUrl: origin + "/origin",
     noReload: true,
   });

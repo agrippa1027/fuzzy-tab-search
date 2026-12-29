@@ -2,7 +2,7 @@
 
 ## Summary
 
-Find, switch, pin, mute and close tabs across windows with a keyboard-first fuzzy picker.
+Find and manage tabs across windows, or press Tab to search a suggested site in a new tab.
 
 ## Description
 
@@ -11,14 +11,15 @@ Press Ctrl + Shift + Space to search your open tabs across windows. Press Enter 
 Remember only a few letters? Type them in order. Search titles and URLs together, put an exact phrase in quotes, or combine filters. For example, “@here @pinned docs” finds pinned documentation tabs in this window.
 
 - Use the arrow keys or Ctrl N and Ctrl P to move through results.
-- Press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
+- Type “you” or “goo” and press Tab to search YouTube or Google. Type your search and press Enter to open results in a new tab.
+- With no site suggestion, press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
 - Type @dupes to find copies of the same URL. Choose which one to keep and close the others individually.
 - Pin with Ctrl S, mute with Ctrl M, copy the selected URL with Ctrl Y or close the selected tab with Ctrl X.
 - Press ? in an empty search to see the full list of shortcuts.
 
 On a page that blocks extensions, the picker opens in a temporary tab. On a Mac, the keyboard shortcut uses Control (⌃).
 
-Searches run locally. The extension reads open tab titles and URLs to match your query, keeps no search history and sends no tab data to a server. No account is required.
+Tab search and site suggestions run locally. Site suggestions use a built-in list and domains you type. Submitting a site search opens the selected site with your query. For suggestions marked “via Google”, Google receives your query and the selected domain. No account is required.
 
 ## Store details
 
@@ -32,7 +33,7 @@ Searches run locally. The extension reads open tab titles and URLs to match your
 
 ## Chrome single purpose
 
-Find and manage open browser tabs in a keyboard-driven search picker.
+Use a keyboard-driven picker to find an open tab or start a site search in a new tab.
 
 ## Permissions
 
@@ -42,7 +43,7 @@ Find and manage open browser tabs in a keyboard-driven search picker.
 
 ## Data handling
 
-The picker processes web browsing activity (open tab URLs, titles and last access times) and the user's search text locally. It does not read the browser history database, capture page contents, or record browsing activity in the background. When the user chooses Copy URL, the extension writes the selected URL to the clipboard. It does not read the clipboard. There is no collection by a remote service, sale or sharing with third parties, advertising, credit evaluation or remotely hosted code.
+The picker processes open tabs and search text on the device. It does not read browsing history, capture page contents or maintain a browsing log. It opens a search URL only when the user submits a site search. When the user chooses Copy URL, the extension writes the selected URL to the clipboard. It does not read the clipboard. There is no developer-operated data collection, sale of data, advertising, credit evaluation or remotely hosted code.
 
 ## Reviewer notes
 

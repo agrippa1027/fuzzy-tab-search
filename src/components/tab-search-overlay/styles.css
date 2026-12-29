@@ -93,13 +93,32 @@ footer,
   gap: 18px;
   padding: 16px calc(var(--pad) - 6px) 16px var(--pad);
 }
-.search {
-  font-size: 18px;
-  color: var(--bright);
-  caret-color: var(--coral);
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   flex: 1;
+  font-size: 18px;
+}
+.search,
+.completion {
+  grid-area: 1 / 1;
+  min-width: 0;
+  width: 100%;
+}
+.search {
+  color: var(--bright);
+  caret-color: var(--coral);
   cursor: text;
+}
+.completion {
+  color: var(--muted);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre;
+}
+.completion span {
+  visibility: hidden;
 }
 .search::placeholder {
   color: #9e9e9e;
@@ -113,7 +132,7 @@ footer,
 .count strong {
   color: var(--teal);
 }
-.prompt button,
+.prompt [data-action="dismiss"],
 .preview button {
   display: grid;
   place-items: center;
@@ -121,9 +140,48 @@ footer,
   height: 32px;
   color: var(--muted);
 }
-.prompt button:hover,
+.prompt [data-action="dismiss"]:hover,
 .preview [data-action="close"]:hover {
   color: var(--coral);
+}
+#suggestion,
+.target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 56%;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--teal);
+}
+#suggestion kbd {
+  background: var(--base);
+  padding: 2px 7px;
+}
+.name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.via {
+  color: var(--fg);
+}
+.target {
+  background: var(--focus);
+  color: var(--coral);
+  font-weight: bold;
+  padding: 6px 10px;
+}
+.target [data-icon] {
+  display: flex;
+}
+.target svg {
+  width: 15px;
+  height: 15px;
+}
+.site-mode :is(nav, .count, .keys, .preview),
+.site-mode:not(.help-open) .body {
+  display: none;
 }
 nav {
   gap: 6px;
@@ -315,13 +373,16 @@ footer button {
     nav,
     .preview,
     .keys,
+    .submit,
+    #suggestion,
+    .completion,
     footer [data-action="help"],
     .count
   ) {
   display: none;
 }
 .help-open .body {
-  height: 390px;
+  height: 500px;
 }
 .help {
   display: grid;
@@ -391,14 +452,25 @@ dd {
   .prompt {
     gap: 10px;
   }
-  .search {
+  .entry {
     font-size: 16px;
+  }
+  .submit span,
+  .prompt:has(#suggestion:not([hidden])) .count {
+    display: none;
+  }
+  .target,
+  #suggestion {
+    max-width: 66%;
+    font-size: 12px;
+    gap: 5px;
   }
 }
 @media (max-width: 400px), (max-height: 340px) {
   .age,
   .count,
   .keys,
+  .site-mode footer [data-action="help"],
   .preview {
     display: none;
   }

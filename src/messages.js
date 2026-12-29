@@ -60,17 +60,25 @@ export function connectPicker({ onTabs, onError }) {
     });
   }
 
+  /** @param {object} request */
+  async function send(request) {
+    if (closed) throw new Error("Tab search is closed.");
+    const response = await runtime.sendMessage({ type: RUN, ...request });
+    if (!response?.ok) throw new Error(response?.error || "Tab action failed.");
+  }
+
   subscribe();
   return {
     /**
      * @param {"activate" | "close" | "pin" | "mute"} action
      * @param {number} tabId
      */
-    async run(action, tabId) {
-      if (closed) throw new Error("Tab search is closed.");
-      const response = await runtime.sendMessage({ type: RUN, action, tabId });
-      if (!response?.ok)
-        throw new Error(response?.error || "Tab action failed.");
+    run(action, tabId) {
+      return send({ action, tabId });
+    },
+    /** @param {string} host @param {string} query */
+    search(host, query) {
+      return send({ action: "search", host, query });
     },
     disconnect() {
       closed = true;
