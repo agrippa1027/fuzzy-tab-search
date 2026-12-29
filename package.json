@@ -8,6 +8,7 @@
   "license": "ISC",
   "scripts": {
     "build": "webpack",
+    "release": "pnpm run check && node scripts/release.mjs",
     "compile": "pnpm run build",
     "watch": "webpack --watch",
     "firefox": "pnpm run build && node scripts/firefox.mjs",

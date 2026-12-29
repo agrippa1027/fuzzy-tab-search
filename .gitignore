@@ -1,5 +1,6 @@
 node_modules/
 content-script.js
 dist/
+release/
 web-ext-artifacts/
 .DS_Store

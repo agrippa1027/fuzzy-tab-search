@@ -4,7 +4,7 @@ Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the C
 
 Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography used in Daily Log.
 
-![Fuzzy Tab Search in Firefox with sample tabs, the selected URL, and keyboard actions](docs/preview.png)
+![Fuzzy Tab Search in Firefox with sample tabs, the selected URL, and keyboard actions](store/01-tabs.png)
 
 ## Try it in Firefox
 
@@ -59,6 +59,9 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 - In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
 - `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
 - `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, and restricted pages.
+- `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
+
+Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
 
 ## How it works
 
