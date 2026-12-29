@@ -17,7 +17,6 @@
     "scripts": ["background.js"]
   },
   "browser_specific_settings": {
-    "gecko_android": { "strict_min_version": "142.0" },
     "gecko": {
       "id": "fuzzy-tab-search@afsalahamed07.github.io",
       "strict_min_version": "140.0",
