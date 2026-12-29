@@ -2,17 +2,18 @@
   "name": "fuzzy-tab-search",
   "version": "1.1.0",
   "private": true,
+  "packageManager": "pnpm@12.8.1",
   "type": "module",
   "description": "A keyboard-first fuzzy tab picker for Firefox and Chrome.",
   "license": "ISC",
   "scripts": {
     "build": "webpack",
-    "compile": "npm run build",
+    "compile": "pnpm run build",
     "watch": "webpack --watch",
-    "firefox": "npm run build && node scripts/firefox.mjs",
-    "smoke:firefox": "npm run build && node scripts/smoke-firefox.mjs",
+    "firefox": "pnpm run build && node scripts/firefox.mjs",
+    "smoke:firefox": "pnpm run build && node scripts/smoke-firefox.mjs",
     "test": "node --test",
-    "check": "tsc -p jsconfig.json && npm test && npm run build && web-ext lint --source-dir dist/firefox"
+    "check": "tsc -p jsconfig.json && pnpm test && pnpm run build && web-ext lint --source-dir dist/firefox"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.0",

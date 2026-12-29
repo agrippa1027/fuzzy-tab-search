@@ -1,4 +1,4 @@
-// Run after npm run build. This creates a fresh, headless Firefox profile.
+// Run with pnpm run smoke:firefox. This creates a fresh, headless Firefox profile.
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect } from "node:net";

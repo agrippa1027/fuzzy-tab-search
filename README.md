@@ -8,16 +8,16 @@ Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography
 
 ## Try it in Firefox
 
-Use Node.js 20 or newer, npm and a desktop installation of Firefox.
+Use Node.js, pnpm 12.8.1 and a desktop installation of Firefox.
 
 ```sh
-npm ci
-npm run firefox
+pnpm install --frozen-lockfile
+pnpm run firefox
 ```
 
 This builds the extension and runs Firefox with a temporary profile. Try `dl ag` to find the Daily Log sample, or `@dupes` to see the two copies of the Hubbamax palette. Open the picker on the Add-ons Manager to try the dedicated search tab used on restricted pages. It closes when you switch or dismiss.
 
-For live development, run `npm run watch` in another terminal. The Firefox runner reloads the extension when the build changes. Refresh any page that still has an old picker open.
+For live development, run `pnpm run watch` in another terminal. The Firefox runner reloads the extension when the build changes. Refresh any page that still has an old picker open.
 
 ## Search
 
@@ -54,11 +54,11 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 
 ## Builds and checks
 
-- `npm run build` produces unpacked builds in `dist/firefox` and `dist/chrome`. Only the packaged extension files go into those folders.
+- `pnpm run build` produces unpacked builds in `dist/firefox` and `dist/chrome`. Only the packaged extension files go into those folders.
 - In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
 - In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
-- `npm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
-- `npm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, and restricted pages.
+- `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
+- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, and restricted pages.
 
 ## How it works
 
