@@ -1,58 +1,120 @@
-import styles from "./styles.css?raw";
+import { icon, siteIcon } from "../icons.js";
 
-const template = document.createElement("template");
-template.innerHTML = `
-  <style>${styles}</style>
-  <button type="button">
-    <span class="meta">
-      <span class="title"></span>
-      <span class="hostname"></span>
-    </span>
-    <span class="badge"></span>
-  </button>
-`;
+/** @typedef {import("../../search.js").Result} Result */
 
-function getHostname(url) {
+/** Append untrusted tab strings as text. Only adjacent matches share a mark.
+ * @param {HTMLElement} element @param {string} text @param {number[]} indices */
+export function highlight(element, text, indices) {
+  element.replaceChildren();
+  let from = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const start = indices[i];
+    if (start > from) element.append(text.slice(from, start));
+    while (indices[i + 1] === indices[i] + 1) i++;
+    from = indices[i] + 1;
+    const mark = document.createElement("mark");
+    mark.textContent = text.slice(start, from);
+    element.append(mark);
+  }
+  element.append(text.slice(from));
+}
+
+/** @param {string} url */
+function hostname(url) {
   try {
-    return new URL(url).hostname;
+    const { hostname, protocol } = new URL(url);
+    return hostname.replace(/^www\./i, "") || protocol.slice(0, -1);
   } catch {
-    return url || "unknown";
+    return "";
   }
 }
 
-export class TabSearchItem {
-  constructor(tab) {
-    this.tab = tab;
-    this.host = document.createElement("div");
-    this.shadowRoot = this.host.attachShadow({ mode: "open" });
-    this.shadowRoot.append(template.content.cloneNode(true));
+/** @param {number | undefined} lastAccessed */
+function elapsed(lastAccessed) {
+  if (!lastAccessed) return "";
+  const minutes = Math.floor((Date.now() - lastAccessed) / 60000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return minutes + "m";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
+  return Math.floor(minutes / 1440) + "d";
+}
 
-    this.button = this.shadowRoot.querySelector("button");
-    this.titleElement = this.shadowRoot.querySelector(".title");
-    this.hostnameElement = this.shadowRoot.querySelector(".hostname");
-    this.badgeElement = this.shadowRoot.querySelector(".badge");
+/** @param {string} name */
+function span(name) {
+  const el = document.createElement("span");
+  el.className = name;
+  return el;
+}
 
-    this.host.className = "fts-tab-item";
-    this.host.dataset.tabId = tab?.id != null ? String(tab.id) : "";
+/** @param {Result} result @param {number} currentWindowId */
+export function tabRow(
+  { tab, titleMatches, urlMatches, duplicate },
+  currentWindowId,
+) {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.id = "tab-" + tab.id;
+  row.setAttribute("role", "option");
+  const url = tab.url || "";
+  const host = hostname(url);
+  const name = tab.title || host || "Untitled tab";
+  const type = siteIcon(host, url);
+  const site = span("site " + type);
+  site.append(icon(type));
 
-    this.titleElement.textContent = tab?.title || "untitled";
-    this.hostnameElement.textContent = getHostname(tab?.url);
-    this.badgeElement.textContent =
-      tab?.index != null ? `#${tab.index + 1}` : "";
-    this.button.title = `${this.hostnameElement.textContent} : ${this.titleElement.textContent}`;
-
-    this.host.addEventListener("click", () => {
-      if (!this.tab) {
-        return;
-      }
-
-      this.host.dispatchEvent(
-        new CustomEvent("tab-activate", {
-          bubbles: true,
-          composed: true,
-          detail: { tab: this.tab },
-        }),
-      );
-    });
+  const title = span("title");
+  title.dir = "auto";
+  highlight(title, name, titleMatches);
+  const domain = span("domain");
+  // Reveal the matching path when the user's query goes beyond the host.
+  const start = url.indexOf(host);
+  const end = start + host.length;
+  if (
+    urlMatches.length &&
+    (urlMatches[0] < start || urlMatches[urlMatches.length - 1] >= end)
+  ) {
+    const from = Math.max(0, urlMatches[0] - 6);
+    const preview = url.slice(from);
+    highlight(
+      domain,
+      preview,
+      urlMatches.map((i) => i - from),
+    );
+    if (from) domain.prepend("…");
+  } else {
+    highlight(
+      domain,
+      host,
+      urlMatches.map((i) => i - start),
+    );
   }
+
+  const flags = span("flags");
+  /** @type {string[]} */
+  const labels = [];
+  /** @param {Parameters<typeof icon>[0]} glyph @param {string} label */
+  function flag(glyph, label) {
+    flags.append(icon(glyph));
+    labels.push(label);
+  }
+  if (tab.windowId !== currentWindowId) flag("window", "Other window");
+  if (duplicate) flag("copy", "Duplicate");
+  if (tab.discarded) flag("sleeping", "Sleeping");
+  if (tab.pinned) flag("pin", "Pinned");
+  if (tab.mutedInfo?.muted) flag("muted", "Muted");
+  else if (tab.audible) flag("speaker", "Playing audio");
+  flags.title = labels.join(", ");
+  const age = span("age");
+  if (tab.active && tab.windowId === currentWindowId) {
+    age.textContent = "here";
+    age.classList.add("current");
+    labels.push("Current tab");
+  } else {
+    age.textContent = elapsed(tab.lastAccessed);
+  }
+
+  row.setAttribute("aria-label", [name, host, ...labels].join(", "));
+  row.title = name + "\n" + url;
+  row.append(icon("arrow"), site, title, flags, domain, age);
+  return row;
 }

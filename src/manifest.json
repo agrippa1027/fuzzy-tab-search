@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Fuzzy Tab Search",
+  "version": "1.1.0",
+  "description": "Find, switch, pin, mute and close tabs across windows with a keyboard-first fuzzy picker.",
+  "permissions": ["tabs", "activeTab", "scripting"],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "Fuzzy Tab Search"
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko_android": { "strict_min_version": "142.0" },
+    "gecko": {
+      "id": "fuzzy-tab-search@afsalahamed07.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "commands": {
+    "open-fuzzy-tab-search": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Space",
+        "mac": "MacCtrl+Shift+Space"
+      },
+      "description": "Toggle Fuzzy Tab Search"
+    }
+  }
+}

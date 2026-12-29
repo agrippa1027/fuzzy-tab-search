@@ -1,24 +1,57 @@
-import * as path from "path";
-import { fileURLToPath } from "url";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const root = path.dirname(fileURLToPath(import.meta.url));
 
-export default {
+// Ship only extension assets. Firefox uses an event page, Chrome a worker.
+function extensionAssets(target) {
+  return (compiler) => {
+    compiler.hooks.thisCompilation.tap("ExtensionAssets", (compilation) => {
+      const read = (name) => {
+        const file = path.join(root, "src", name);
+        compilation.fileDependencies.add(file);
+        return readFileSync(file);
+      };
+      const emit = (name, source) =>
+        compilation.emitAsset(
+          name,
+          new compiler.webpack.sources.RawSource(source),
+        );
+      const manifest = JSON.parse(read("manifest.json"));
+      if (target === "chrome") {
+        manifest.background = { service_worker: "background.js" };
+        delete manifest.browser_specific_settings;
+      }
+      emit("manifest.json", JSON.stringify(manifest, null, 2));
+      for (const name of ["picker.html", ...Object.values(manifest.icons)]) {
+        emit(name, read(name));
+      }
+    });
+  };
+}
+
+export default ["firefox", "chrome"].map((target) => ({
+  name: target,
   mode: "production",
-  entry: "./src/index.js",
-  devtool: "inline-source-map",
+  entry: {
+    "content-script": "./src/index.js",
+    background: "./src/background.js",
+  },
+  devtool: false,
   module: {
     rules: [
       {
-        test: /\.css$/i,
+        test: /\.(css|html)$/i,
         resourceQuery: /raw/,
         type: "asset/source",
       },
     ],
   },
+  plugins: [extensionAssets(target)],
   output: {
-    filename: "content-script.js",
-    path: __dirname,
+    filename: "[name].js",
+    path: path.join(root, "dist", target),
+    clean: true,
   },
-};
+}));

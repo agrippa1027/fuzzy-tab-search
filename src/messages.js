@@ -1,52 +1,80 @@
-import { MESSAGE_TYPES } from "../message_types.js";
+import { PICKER_PORT, RUN, TOGGLE } from "./message-types.js";
+
+const { runtime } = typeof browser !== "undefined" ? browser : chrome;
 
 /**
- * Sends a message to the background script.
- *
- * @param   {string}      action - The action to perform.
- * @param   {object}      [payload] - The payload to send.
- * @returns {Promise<*>}
+ * A synchronous acknowledgement lets the background distinguish a loaded
+ * picker from a tab that still needs its first injection.
+ * @param {() => boolean | void} callback Return false if the document cannot host a picker.
  */
-function sendMessage(action, payload = {}) {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage({ action, ...payload }, (response) => {
-      if (chrome.runtime.lastError) {
-        console.error("[fts/msg] runtime error", {
-          action,
-          message: chrome.runtime.lastError.message,
-        });
-        reject(new Error(chrome.runtime.lastError.message));
+export function onToggle(callback) {
+  /** @type {Parameters<typeof runtime.onMessage.addListener>[0]} */
+  const listener = (message, sender, respond) => {
+    if (sender.id !== runtime.id || message?.type !== TOGGLE) return;
+    try {
+      respond(callback() !== false);
+    } catch (error) {
+      console.error("Could not mount Fuzzy Tab Search", error);
+      respond(false);
+    }
+  };
+  runtime.onMessage.addListener(listener);
+  return () => runtime.onMessage.removeListener(listener);
+}
+
+/**
+ * Keep a subscription only for the lifetime of a visible picker. Commands use
+ * independent messages so a sleeping service worker can still handle them.
+ * @param {{
+ *   onTabs: (tabs: chrome.tabs.Tab[], currentWindowId: number) => void,
+ *   onError: (error: Error) => void,
+ * }} handlers
+ */
+export function connectPicker({ onTabs, onError }) {
+  let closed = false;
+  /** @type {chrome.runtime.Port} */
+  let port;
+
+  function subscribe() {
+    let ready = false;
+    port = runtime.connect({ name: PICKER_PORT });
+    port.onMessage.addListener((message) => {
+      if (closed) return;
+      if (message.error) {
+        onError(new Error(message.error));
         return;
       }
-
-      resolve(response);
+      ready = true;
+      onTabs(message.tabs, message.currentWindowId);
     });
-  });
-}
+    port.onDisconnect.addListener(() => {
+      const reason = runtime.lastError?.message;
+      if (closed) return;
+      // A worker can go idle during a long search. Reconnect only if the
+      // previous session succeeded, never loop on connection failures.
+      if (ready && runtime.id) subscribe();
+      else
+        onError(
+          new Error(reason || "Tab search disconnected. Reopen to retry."),
+        );
+    });
+  }
 
-/**
- * Highlights a tab by its index.
- * @param   {number}      tabIndex - The index of the tab to highlight.
- * @returns {Promise<*>}
- */
-export async function highlightTab(tabIndex) {
-  return sendMessage(MESSAGE_TYPES.HIGHLIGHT_TAB, { tabIndex });
-}
-
-/**
- * Closes a tab by its ID.
- * @param   {number}      tabId - The ID of the tab to close.
- * @returns {Promise<*>}
- */
-export function closeTab(tabId) {
-  return sendMessage(MESSAGE_TYPES.CLOSE_TAB, { tabId });
-}
-
-/**
- * Fetches the list of tabs from the background script.
- * @returns {Promise<chrome.tabs.Tab[]>}
- */
-export async function getTabs() {
-  const tabs = await sendMessage(MESSAGE_TYPES.GET_TABS);
-  return Array.isArray(tabs) ? tabs : [];
+  subscribe();
+  return {
+    /**
+     * @param {"activate" | "close" | "pin" | "mute"} action
+     * @param {number} tabId
+     */
+    async run(action, tabId) {
+      if (closed) throw new Error("Tab search is closed.");
+      const response = await runtime.sendMessage({ type: RUN, action, tabId });
+      if (!response?.ok)
+        throw new Error(response?.error || "Tab action failed.");
+    },
+    disconnect() {
+      closed = true;
+      port.disconnect();
+    },
+  };
 }

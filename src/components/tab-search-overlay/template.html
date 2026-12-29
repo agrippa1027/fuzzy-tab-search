@@ -1,0 +1,140 @@
+<dialog aria-label="Fuzzy Tab Search">
+  <div class="prompt">
+    <svg class="logo" aria-hidden="true" viewBox="0 0 16 16">
+      <path
+        d="M3 4 7 8l-4 4M9 12h5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      />
+    </svg>
+    <input
+      class="search"
+      type="text"
+      role="combobox"
+      aria-label="Search open tabs"
+      maxlength="512"
+      aria-expanded="true"
+      aria-autocomplete="list"
+      aria-controls="results"
+      placeholder="Search tabs…"
+      autocomplete="off"
+      autofocus
+      spellcheck="false"
+      autocorrect="off"
+      autocapitalize="off"
+      dir="auto"
+    />
+    <div class="count" role="status"><strong></strong><span></span></div>
+    <button
+      data-action="dismiss"
+      aria-label="Dismiss"
+      title="Dismiss (Esc)"
+      data-icon="close"
+    ></button>
+  </div>
+  <nav aria-label="Filter tabs">
+    <button data-scope="" aria-pressed="true">All tabs</button>
+    <button data-scope="@here">This window</button>
+    <button data-scope="@pinned">Pinned</button>
+    <button data-scope="@audio">Audio</button>
+    <button data-scope="@dupes">Duplicates</button>
+    <button
+      class="cycle"
+      data-action="forward"
+      title="Cycle filters (Tab or Shift Tab)"
+    >
+      <kbd>Tab</kbd> cycle
+    </button>
+  </nav>
+  <div class="body">
+    <div class="list" role="listbox" id="results" aria-label="Open tabs">
+      <div class="rows"></div>
+    </div>
+    <div class="empty" role="status">
+      <strong>Reading tabs…</strong>
+      <button data-action="reset" hidden>Clear filters</button>
+    </div>
+    <div class="help" hidden>
+      <section>
+        <h2>Shortcuts</h2>
+        <dl>
+          <dt>↑ ↓ &nbsp; Ctrl P / N</dt>
+          <dd>Move up or down</dd>
+          <dt>PgUp / PgDn</dt>
+          <dd>Move a page</dd>
+          <dt>Tab / Shift Tab</dt>
+          <dd>Cycle filters</dd>
+          <dt>Enter</dt>
+          <dd>Switch to tab</dd>
+          <dt>Ctrl S</dt>
+          <dd>Pin or unpin</dd>
+          <dt>Ctrl M</dt>
+          <dd>Mute or unmute</dd>
+          <dt>Ctrl Y</dt>
+          <dd>Copy URL</dd>
+          <dt>Ctrl X</dt>
+          <dd>Close tab</dd>
+          <dt>Ctrl U</dt>
+          <dd>Clear search</dd>
+          <dt>Ctrl /</dt>
+          <dd>Toggle help</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Search by title and URL</h2>
+        <dl>
+          <dt>gh pull</dt>
+          <dd>Match both terms</dd>
+          <dt>"pull request"</dt>
+          <dd>Exact phrase</dd>
+        </dl>
+        <h2>Combine filters</h2>
+        <dl>
+          <dt>@here</dt>
+          <dd>This window</dd>
+          <dt>@pinned</dt>
+          <dd>Pinned tabs</dd>
+          <dt>@audio</dt>
+          <dd>Playing audio</dd>
+          <dt>@muted</dt>
+          <dd>Muted tabs</dd>
+          <dt>@sleeping</dt>
+          <dd>Unloaded tabs</dd>
+          <dt>@dupes</dt>
+          <dd>Same URL</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+  <div class="preview">
+    <span data-icon="link"></span>
+    <span class="url"></span>
+    <span class="location"></span>
+    <button data-action="pin"></button>
+    <button data-action="mute"></button>
+    <button
+      data-action="copy"
+      title="Copy URL (Ctrl Y)"
+      aria-label="Copy URL"
+      data-icon="copy"
+    ></button>
+    <button
+      data-action="close"
+      title="Close tab (Ctrl X)"
+      aria-label="Close tab"
+      data-icon="close"
+    ></button>
+  </div>
+  <footer>
+    <div class="keys">
+      <span><kbd>↑ ↓</kbd> move</span>
+      <button data-action="activate"><kbd>Enter</kbd> switch</button>
+      <button data-action="close"><kbd>Ctrl X</kbd> close</button>
+      <button data-action="copy"><kbd>Ctrl Y</kbd> copy URL</button>
+    </div>
+    <span class="notice" role="status"></span>
+    <button data-action="help"><kbd>?</kbd> help</button>
+    <button data-action="dismiss"><kbd>Esc</kbd> <span>dismiss</span></button>
+  </footer>
+</dialog>

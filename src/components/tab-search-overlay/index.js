@@ -1,198 +1,347 @@
-import { TabSearchItem } from "../tab-search-item/index.js";
+import { shortcut } from "../../keyboard.js";
+import { connectPicker } from "../../messages.js";
+import { Picker } from "../../navigation.js";
+import { icon } from "../icons.js";
+import { highlight } from "../tab-search-item/index.js";
+import { TabList } from "./list.js";
+import markup from "./template.html?raw";
 import styles from "./styles.css?raw";
 
-const template = document.createElement("template");
+const template = new DOMParser().parseFromString(markup, "text/html");
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(styles);
 
-template.innerHTML = `
-  <style>${styles}</style>
-  <div class="backdrop"></div>
-  <section class="panel" role="dialog" aria-modal="true" aria-label="Fuzzy Tab Finder">
-    <div class="header">
-      <strong>Fuzzy Tab Finder</strong>
-    </div>
-    <input class="search" type="text" placeholder="Search open tabs..." />
-    <div class="list"></div>
-    <div class="footer">
-      <span class="hint"><span class="key">Enter</span> open</span>
-      <span class="hint"><span class="key">Ctrl N/P</span> move</span> <span class="hint"><span class="key">Ctrl X</span> close tab</span>
-      <span class="hint"><span class="key">Esc</span> dismiss</span>
-    </div>
-  </section>
-`;
+const emptyMessages = new Map([
+  ["@pinned", "No pinned tabs"],
+  ["@audio", "No tabs playing audio"],
+  ["@dupes", "No duplicate URLs"],
+]);
 
-class TabSearchOverlay {
-  constructor() {
-    this.host = document.createElement("div");
-    this.host.className = "fts-overlay-host";
+export class TabSearchOverlay {
+  picker = new Picker();
+  events = new AbortController();
+  host = document.createElement("div");
+  root = this.host.attachShadow({ mode: "closed" });
+  busy = false;
+  total = 0;
+  /** @type {number | undefined} */
+  confirmation;
+  /** @type {number | undefined} */
+  timeout;
 
-    this.shadowRoot = this.host.attachShadow({
-      mode: "open",
-    });
-    this.shadowRoot.append(template.content.cloneNode(true));
+  /** @param {string} selector */
+  el(selector) {
+    const el = this.root.querySelector(selector);
+    if (!(el instanceof HTMLElement)) throw new Error("Missing " + selector);
+    return el;
+  }
 
-    this.backdrop = /** @type {HTMLElement} */ (
-      this.shadowRoot.querySelector(".backdrop")
-    );
-    this.panel = /** @type {HTMLElement} */ (
-      this.shadowRoot.querySelector(".panel")
-    );
-
-    this.searchInput = /** @type {HTMLInputElement } */ (
-      this.shadowRoot.querySelector(".search")
-    );
-    this.tabList = /** @type {HTMLElement} */ (
-      this.shadowRoot.querySelector(".list")
-    );
-
-    this.restoreFocusTarget = /** @type {HTMLElement | null} */ null;
-
-    this.previousHtmlOverflow = "";
-    this.previousBodyOverflow = "";
-
-    /** @type {Array<{ element: HTMLElement, wasInert: boolean }>} */
-    this.inertSiblings = [];
-
-    // TODO: I have no clear idea why this code.
-    // looks pretty weird
-    // wtf?
-    this.handleDocumentFocus = this.handleDocumentFocus.bind(this);
-    this.handleDocumentClick = this.handleDocumentClick.bind(this);
-
-    this.backdrop.addEventListener("click", () => {
-      this.host.dispatchEvent(
-        new CustomEvent("overlay-close", { bubbles: true, composed: true }),
+  /** @param {() => void} onClose */
+  constructor(onClose) {
+    this.onClose = onClose;
+    this.host.dataset.fuzzyTabSearch = "";
+    this.root.adoptedStyleSheets = [sheet];
+    this.root.append(document.importNode(template.body.children[0], true));
+    this.dialog = /** @type {HTMLDialogElement} */ (this.el("dialog"));
+    this.input = /** @type {HTMLInputElement} */ (this.el(".search"));
+    this.help = this.el(".help");
+    this.list = new TabList(this.el(".list"), this.picker);
+    this.scopes = [...this.root.querySelectorAll("button[data-scope]")];
+    for (const el of this.root.querySelectorAll("[data-icon]")) {
+      el.append(
+        icon(
+          /** @type {Parameters<typeof icon>[0]} */ (
+            el.getAttribute("data-icon")
+          ),
+        ),
       );
-    });
-
-    this.panel.addEventListener("click", (event) => {
-      event.stopPropagation();
-    });
-
-    this.panel.addEventListener("mousedown", (event) => {
-      event.stopPropagation();
-    });
-  }
-
-  get query() {
-    return this.searchInput.value;
-  }
-
-  set query(value) {
-    this.searchInput.value = value;
-  }
-
-  /**
-   * Sets the tabs to display in the overlay.
-   * @param {chrome.tabs.Tab[]} tabs
-   * @returns
-   */
-  setTabs(tabs) {
-    const items = tabs.map((tab) => new TabSearchItem(tab).host);
-
-    if (items.length === 0) {
-      const emptyState = document.createElement("div");
-      emptyState.className = "empty";
-      emptyState.textContent = "No tabs match current query.";
-      this.tabList.replaceChildren(emptyState);
-      return;
     }
-
-    this.tabList.replaceChildren(...items);
+    for (const button of this.root.querySelectorAll("button")) {
+      button.tabIndex = -1;
+    }
   }
 
   open() {
-    this.restoreFocusTarget = document.activeElement;
-    this.previousHtmlOverflow = document.documentElement.style.overflow;
-    this.previousBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-    this.setBackgroundInert(true);
-    document.addEventListener("focusin", this.handleDocumentFocus, true);
-    document.addEventListener("click", this.handleDocumentClick, true);
-    this.host.classList.add("is-open");
+    const { signal } = this.events;
+    document.body.append(this.host);
+    try {
+      this.dialog.showModal();
+      this.input.focus({ preventScroll: true });
+      this.connection = connectPicker({
+        onTabs: (tabs, windowId) => {
+          this.total = tabs.length;
+          this.dialog.style.setProperty(
+            "--rows",
+            String(Math.max(4, Math.min(this.total, 10))),
+          );
+          this.picker.refresh(tabs, windowId);
+          this.render();
+        },
+        onError: (error) => {
+          this.message(error.message, true);
+          this.el(".empty strong").textContent = "Unable to read tabs";
+        },
+      });
+    } catch (error) {
+      this.host.remove();
+      this.list.observer.disconnect();
+      throw error;
+    }
+
+    this.bindEvents(signal);
+  }
+
+  /** @param {AbortSignal} signal */
+  bindEvents(signal) {
+    this.input.addEventListener("input", () => this.search());
+    this.dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      this.act("dismiss");
+    });
+    this.dialog.addEventListener("mousedown", (event) => {
+      if (event.target !== this.input) event.preventDefault();
+    });
+    this.dialog.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const button = event.target.closest("button");
+      const row = event.target.closest(".row");
+      if (event.target === this.dialog) {
+        const bounds = this.dialog.getBoundingClientRect();
+        if (
+          event.clientX < bounds.left ||
+          event.clientX > bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY > bounds.bottom
+        )
+          this.close();
+      } else if (button?.dataset.scope !== undefined)
+        this.search(button.dataset.scope);
+      else if (button?.dataset.action) this.act(button.dataset.action);
+      else if (row) {
+        this.picker.position = Number(row.getAttribute("data-index"));
+        this.list.select();
+        this.preview();
+        this.act("activate");
+      }
+    });
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!event.isTrusted || document.activeElement !== this.host) return;
+        event.stopImmediatePropagation();
+        const action = shortcut(event, this.input);
+        if (!action) return;
+        event.preventDefault();
+        if (
+          !event.repeat ||
+          ["next", "previous", "page-up", "page-down"].includes(action)
+        ) {
+          this.act(action);
+        }
+      },
+      { capture: true, signal },
+    );
+    for (const type of ["keyup", "keypress", "beforeinput", "input", "paste"]) {
+      this.dialog.addEventListener(type, (event) => event.stopPropagation());
+    }
+    window.addEventListener("pagehide", () => this.close(), { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) this.close();
+      },
+      { signal },
+    );
   }
 
   close() {
-    this.host.classList.remove("is-open");
-    document.removeEventListener("focusin", this.handleDocumentFocus, true);
-    document.removeEventListener("click", this.handleDocumentClick, true);
-    this.setBackgroundInert(false);
-    document.documentElement.style.overflow = this.previousHtmlOverflow;
-    document.body.style.overflow = this.previousBodyOverflow;
-
-    if (
-      this.restoreFocusTarget instanceof HTMLElement &&
-      typeof this.restoreFocusTarget.focus === "function" &&
-      this.restoreFocusTarget.isConnected
-    ) {
-      this.restoreFocusTarget.focus();
-    }
+    if (this.events.signal.aborted) return;
+    this.events.abort();
+    clearTimeout(this.timeout);
+    this.list.observer.disconnect();
+    this.connection?.disconnect();
+    this.dialog.close();
+    this.host.remove();
+    this.onClose();
   }
 
-  focusSearch() {
-    this.searchInput.focus();
-    this.searchInput.select();
-  }
-
-  addEventListener(...args) {
-    this.host.addEventListener(...args);
-  }
-
-  removeEventListener(...args) {
-    this.host.removeEventListener(...args);
-  }
-
-  contains(target) {
-    return this.host === target || this.host.contains(target);
-  }
-
-  handleDocumentFocus(event) {
-    if (!this.isOpen() || this.contains(event.target)) {
-      return;
-    }
-
-    this.focusSearch();
-  }
-
-  handleDocumentClick(event) {
-    if (!this.isOpen() || this.contains(event.target)) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    this.focusSearch();
-  }
-
-  isOpen() {
-    return this.host.classList.contains("is-open");
-  }
-
-  setBackgroundInert(isInert) {
-    if (!("inert" in HTMLElement.prototype)) {
-      return;
-    }
-
-    if (isInert) {
-      this.inertSiblings = Array.from(document.body.children)
-        .filter((element) => element !== this.host)
-        .map((element) => ({
-          element,
-          wasInert: element.inert,
-        }));
-
-      this.inertSiblings.forEach(({ element }) => {
-        element.inert = true;
+  /** @param {string} [scope] */
+  search(scope) {
+    this.message("");
+    this.picker.search(this.input.value, scope);
+    this.render();
+    if (scope !== undefined) {
+      this.el("nav [aria-pressed=true]").scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
       });
+      this.input.focus();
+    }
+  }
 
+  render() {
+    const { results, scope } = this.picker;
+    this.el(".count strong").textContent = String(results.length);
+    this.el(".count span").textContent = " / " + this.total;
+    this.el("footer [data-action=help] kbd").textContent = this.input.value
+      ? "Ctrl /"
+      : "?";
+    for (const button of this.scopes) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.getAttribute("data-scope") === scope),
+      );
+    }
+    const empty = !results.length;
+    this.el(".empty").hidden = !empty;
+    if (empty)
+      this.el(".empty strong").textContent = this.picker.query
+        ? "No matching tabs"
+        : (emptyMessages.get(scope) ?? "No open tabs");
+    this.el("[data-action=reset]").hidden = !scope && !this.picker.query;
+    this.list.reset();
+    this.preview();
+  }
+
+  preview() {
+    const { selected, currentWindowId } = this.picker;
+    this.el(".preview").classList.toggle("empty-selection", !selected);
+    if (!selected) {
+      this.input.removeAttribute("aria-activedescendant");
       return;
     }
+    const { tab, urlMatches } = selected;
+    this.input.setAttribute("aria-activedescendant", "tab-" + tab.id);
+    const url = this.el(".url");
+    highlight(url, tab.url || "", urlMatches);
+    url.title = tab.url || "";
+    this.el(".location").textContent =
+      (tab.windowId === currentWindowId ? "" : "Other window · ") +
+      "Tab " +
+      (tab.index + 1);
+    const pin = this.el("[data-action=pin]");
+    const mute = this.el("[data-action=mute]");
+    pin.replaceChildren(icon("pin"));
+    mute.replaceChildren(icon(tab.mutedInfo?.muted ? "muted" : "speaker"));
+    pin.setAttribute("aria-pressed", String(tab.pinned));
+    mute.setAttribute("aria-pressed", String(!!tab.mutedInfo?.muted));
+    pin.title = (tab.pinned ? "Unpin" : "Pin") + " tab (Ctrl S)";
+    mute.title = (tab.mutedInfo?.muted ? "Unmute" : "Mute") + " tab (Ctrl M)";
+    pin.setAttribute("aria-label", pin.title);
+    mute.setAttribute("aria-label", mute.title);
+  }
 
-    this.inertSiblings.forEach(({ element, wasInert }) => {
-      element.inert = wasInert;
-    });
-    this.inertSiblings = [];
+  /** @param {string} text @param {boolean} [error] */
+  message(text, error = false) {
+    clearTimeout(this.timeout);
+    this.confirmation = undefined;
+    const note = this.el(".notice");
+    note.textContent = text;
+    note.classList.toggle("error", error);
+    this.el(".keys").hidden = !!text;
+    if (text) this.timeout = window.setTimeout(() => this.message(""), 3000);
+  }
+
+  /** @param {string} action */
+  act(action) {
+    if (action === "help" || (action === "dismiss" && !this.help.hidden)) {
+      this.help.hidden = !this.help.hidden;
+      this.input.readOnly = !this.help.hidden;
+      this.input.setAttribute("aria-expanded", String(this.help.hidden));
+      this.dialog.classList.toggle("help-open", !this.help.hidden);
+      this.el("footer [data-action=dismiss] span").textContent = this.help
+        .hidden
+        ? "dismiss"
+        : "back";
+      this.message("");
+      return;
+    }
+    if (!this.help.hidden) {
+      if (action === "next") this.help.scrollTop += 40;
+      if (action === "previous") this.help.scrollTop -= 40;
+      if (action === "page-down") this.help.scrollTop += this.help.clientHeight;
+      if (action === "page-up") this.help.scrollTop -= this.help.clientHeight;
+      return;
+    }
+    const { picker, scopes } = this;
+    switch (action) {
+      case "dismiss":
+        return this.close();
+      case "reset":
+      case "clear":
+        this.input.value = "";
+        return this.search(action === "reset" ? "" : picker.scope);
+      case "forward":
+      case "back": {
+        const index = scopes.findIndex(
+          (button) => button.getAttribute("data-scope") === picker.scope,
+        );
+        const next =
+          (index + (action === "forward" ? 1 : -1) + scopes.length) %
+          scopes.length;
+        return this.search(scopes[next].getAttribute("data-scope") || "");
+      }
+      case "previous":
+      case "next":
+      case "page-up":
+      case "page-down": {
+        this.message("");
+        const direction =
+          action === "previous" || action === "page-up" ? -1 : 1;
+        picker.move(
+          direction * (action.startsWith("page-") ? this.list.pageSize : 1),
+        );
+        this.list.select();
+        return this.preview();
+      }
+      case "close":
+      case "pin":
+      case "mute":
+      case "activate":
+      case "copy":
+        return void this.run(action);
+    }
+  }
+
+  /** @param {"activate"|"close"|"copy"|"pin"|"mute"} action */
+  async run(action) {
+    const tab = this.picker.selected?.tab;
+    if (this.busy || tab?.id == null || !this.connection) return;
+    const current = tab.active && tab.windowId === this.picker.currentWindowId;
+    if (
+      action === "close" &&
+      (tab.pinned || current) &&
+      this.confirmation !== tab.id
+    ) {
+      this.message(
+        "Close " +
+          (tab.pinned ? "pinned" : "current") +
+          " tab? Repeat to confirm",
+        true,
+      );
+      this.confirmation = tab.id;
+      return;
+    }
+    this.message("");
+    this.busy = true;
+    try {
+      if (action === "copy") {
+        if (!navigator.clipboard || !tab.url)
+          throw new Error("Copy unavailable on this page");
+        await navigator.clipboard.writeText(tab.url);
+        this.message("Copied URL");
+      } else {
+        await this.connection.run(action, tab.id);
+        if (action === "activate") this.close();
+      }
+    } catch (error) {
+      this.message(
+        error instanceof Error ? error.message : "Tab action failed",
+        true,
+      );
+    } finally {
+      this.busy = false;
+    }
   }
 }
-
-export { TabSearchOverlay };

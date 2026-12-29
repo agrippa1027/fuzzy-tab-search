@@ -1,31 +1,71 @@
 # Fuzzy Tab Search
 
-A lightweight Chrome extension for fuzzy searching open tabs with a keyboard-first overlay.
+Press **Ctrl + Shift + Space** to find a tab across windows. On macOS, use the Control (⌃) key. Press **Enter** with an empty search to jump straight back to your previous tab.
 
-Inspired by Neovim Telescope and fzf-style workflows.
+Inspired by Neovim Telescope, with the Hubbamax colors and Maple Mono typography used in Daily Log.
 
-## Features
+![Fuzzy Tab Search in Firefox with sample tabs, the selected URL, and keyboard actions](docs/preview.png)
 
-- Open overlay with `Cmd+Shift+K` (macOS) or `Ctrl+Shift+K` (Windows/Linux)
-- Fuzzy search by tab title and URL
-- Navigate results with `Ctrl+N` and `Ctrl+P`
-- Open selected tab with `Enter`
-- Close overlay with `Esc`
+## Try it in Firefox
 
-## Preview
+Use Node.js 20 or newer, npm and a desktop installation of Firefox.
 
-![Overlay preview](./docs/demo.gif)
-
-## Development
-
-```bash
-npm install
-npm run compile
+```sh
+npm ci
+npm run firefox
 ```
 
-Load the extension as unpacked in browser.
+This builds the extension and runs Firefox with a temporary profile. Try `dl ag` to find the Daily Log sample, or `@dupes` to see the two copies of the Hubbamax palette. Open the picker on the Add-ons Manager to try the dedicated search tab used on restricted pages. It closes when you switch or dismiss.
 
-# TODO
+For live development, run `npm run watch` in another terminal. The Firefox runner reloads the extension when the build changes. Refresh any page that still has an old picker open.
 
-- [ ] TabSearchItem creates one shadow root for every tab, and every cloned template contains another <style> element
-- [ ] Recent tabs are shown at the top of the overlay
+## Search
+
+Type initials or fragments in order. Each space-separated term can match the title or the URL. For example, `gh pull` can match **GitHub** in the URL and **Pull** in the title. Use double quotes for a contiguous phrase like `"pull request"`. Matching ignores case and common accents.
+
+Combine the visible filters with any of these terms, such as `@here @pinned docs`.
+
+| Filter      | Matches                                                 |
+| ----------- | ------------------------------------------------------- |
+| `@here`     | Tabs in this window                                     |
+| `@pinned`   | Pinned tabs                                             |
+| `@audio`    | Tabs playing audio                                      |
+| `@muted`    | Muted tabs                                              |
+| `@sleeping` | Unloaded tabs                                           |
+| `@dupes`    | All copies of an identical, nonempty URL across windows |
+
+## Keys
+
+| Key                               | Action                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| ↑ / ↓ or Ctrl P / Ctrl N          | Move through results                                                                                                |
+| Page Up / Page Down               | Move a page                                                                                                         |
+| Tab / Shift Tab                   | Cycle filters                                                                                                       |
+| Enter                             | Switch to the selected tab and focus its window                                                                     |
+| Ctrl S                            | Pin or unpin                                                                                                        |
+| Ctrl M                            | Mute or unmute                                                                                                      |
+| Ctrl Y                            | Copy the URL where clipboard access is available                                                                    |
+| Ctrl X                            | Close the tab. Repeat within three seconds for a pinned or current tab. With text selected this cuts the selection. |
+| Ctrl U                            | Clear the search and keep the selected filter                                                                       |
+| ? with an empty search, or Ctrl / | Show shortcuts and search examples                                                                                  |
+| Esc                               | Back out of help or dismiss the picker                                                                              |
+
+The Ctrl shortcuts use the Control key on macOS. You can also open the picker from the toolbar. To change the browser shortcut, use **Manage Extension Shortcuts** in Firefox's Add-ons Manager or `chrome://extensions/shortcuts` in Chrome.
+
+## Builds and checks
+
+- `npm run build` produces unpacked builds in `dist/firefox` and `dist/chrome`. Only the packaged extension files go into those folders.
+- In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
+- In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
+- `npm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
+- `npm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, and restricted pages.
+
+## How it works
+
+The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. There is no persistent site access, remote favicon loading, telemetry or saved search history. Private and regular tab lists stay separate.
+
+- `src/background.js` targets stable tab IDs and subscribes to tab changes while the picker is open.
+- `src/messages.js` handles the connection and action responses. `src/index.js` mounts the same UI in the page or in a fallback extension tab.
+- `src/search.js` indexes each tab snapshot once. `src/navigation.js` keeps the selected tab stable as other tabs move or close.
+- `src/components/` renders a native modal dialog in a single closed shadow root. The list keeps only nearby rows and the active option mounted.
+- `src/manifest.json` is the Firefox source. Webpack generates a separate Chrome service worker manifest. Both builds have zero runtime package dependencies.

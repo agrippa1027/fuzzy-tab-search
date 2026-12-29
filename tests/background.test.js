@@ -1,0 +1,239 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  setImmediate as flush,
+  setTimeout as delay,
+} from "node:timers/promises";
+
+function event() {
+  const listeners = new Set();
+  return {
+    addListener: (fn) => listeners.add(fn),
+    removeListener: (fn) => listeners.delete(fn),
+    emit: (...args) => [...listeners].map((fn) => fn(...args)),
+    size: () => listeners.size,
+  };
+}
+
+function message(event, payload, sender) {
+  return new Promise((respond) => {
+    const replies = event.emit(payload, sender, respond);
+    if (!replies.includes(true)) respond();
+  });
+}
+
+// Separate runtime objects model the extension worker and a single picker.
+// Both messages and port updates go through their actual registered handlers.
+let instance = 0;
+async function setup() {
+  const first = {
+    id: 7,
+    index: 0,
+    windowId: 1,
+    active: true,
+    incognito: false,
+  };
+  const second = {
+    ...first,
+    id: 10,
+    windowId: 2,
+    favIconUrl: "https://example.org/icon",
+  };
+  const secret = { ...first, id: 11, windowId: 3, incognito: true };
+  const open = [first, second, secret];
+  const calls = [];
+  const runtime = {
+    id: "finder",
+    getURL: (name) => "moz-extension://finder/" + name,
+    onMessage: event(),
+    onConnect: event(),
+  };
+  const sender = { id: runtime.id, tab: first };
+  const client = {
+    id: runtime.id,
+    onMessage: event(),
+    sendMessage: (msg) => message(runtime.onMessage, msg, sender),
+    connect({ name }) {
+      const onDisconnect = event();
+      const workerDisconnected = event();
+      const onMessage = event();
+      runtime.suspend = () => {
+        onDisconnect.emit();
+        workerDisconnected.emit();
+      };
+      runtime.onConnect.emit({
+        name,
+        sender,
+        onDisconnect,
+        postMessage: (data) => onMessage.emit(data),
+        disconnect: () => onDisconnect.emit(),
+      });
+      return {
+        onMessage,
+        onDisconnect: workerDisconnected,
+        disconnect: () => onDisconnect.emit(),
+      };
+    },
+  };
+  const tabs = {
+    onUpdated: event(),
+    onRemoved: event(),
+    onMoved: event(),
+    async get(id) {
+      const tab = open.find((tab) => tab.id === id);
+      if (!tab) throw new Error("Missing tab");
+      return tab;
+    },
+    async query({ active }) {
+      return active ? [first] : open;
+    },
+    async sendMessage(id, payload) {
+      if (!client.onMessage.size()) throw new Error("No receiver");
+      return message(client.onMessage, payload, { id: runtime.id });
+    },
+    async create(options) {
+      calls.push(["create", options]);
+      open.push({ ...first, ...options, id: 12 });
+    },
+    async remove(id) {
+      calls.push(["remove", id]);
+    },
+    async update(id, changes) {
+      calls.push(["update", id, changes]);
+    },
+  };
+  const api = {
+    runtime,
+    tabs,
+    commands: { onCommand: event() },
+    action: { onClicked: event() },
+    scripting: {
+      async executeScript() {
+        throw new Error("Restricted page");
+      },
+    },
+    windows: {
+      async update(id, changes) {
+        calls.push(["focus", id, changes]);
+      },
+    },
+  };
+  const key = ++instance;
+  globalThis.browser = api;
+  await import("../src/background.js?" + key);
+  globalThis.browser = { runtime: client };
+  const { onToggle, connectPicker } = await import("../src/messages.js?" + key);
+  delete globalThis.browser;
+
+  const updates = [];
+  const connect = () =>
+    connectPicker({
+      onError: assert.fail,
+      onTabs: (tabs, windowId) => updates.push({ tabs, windowId }),
+    });
+  return { api, sender, calls, open, updates, connect, onToggle };
+}
+
+test("shortcut injects once, then the toolbar toggles the existing picker", async () => {
+  const { api, calls, onToggle, open } = await setup();
+  api.scripting.executeScript = async (options) => {
+    calls.push(options.target.tabId);
+    onToggle(() => {
+      calls.push("toggle");
+    });
+  };
+  api.commands.onCommand.emit("open-fuzzy-tab-search");
+  await flush();
+  api.action.onClicked.emit(open[0]);
+  await flush();
+  assert.deepEqual(calls, [7, "toggle", "toggle"]);
+});
+
+test("restricted page opens one standalone picker and preserves the originating tab", async () => {
+  const { api, calls, open, sender, updates, connect } = await setup();
+  api.commands.onCommand.emit("open-fuzzy-tab-search", open[0]);
+  await flush();
+  assert.deepEqual(calls, [
+    [
+      "create",
+      {
+        windowId: 1,
+        openerTabId: 7,
+        url: api.runtime.getURL("picker.html?origin=7"),
+      },
+    ],
+  ]);
+  sender.tab = open.at(-1);
+  open[0].active = false;
+  const picker = connect();
+  await flush();
+  assert.equal(updates[0].windowId, 1);
+  assert.deepEqual(
+    updates[0].tabs.map((tab) => tab.id),
+    [7, 10],
+  );
+  assert.equal(updates[0].tabs[0].active, true);
+  assert.equal(updates[0].tabs[1].favIconUrl, undefined);
+  api.commands.onCommand.emit("open-fuzzy-tab-search", sender.tab);
+  await flush();
+  assert.deepEqual(calls.at(-1), ["remove", 12]);
+  picker.disconnect();
+});
+
+test("actions target current IDs and windows, propagate stale tabs and reject private tabs", async () => {
+  const { open, calls, connect } = await setup();
+  const picker = connect();
+  await flush();
+  Object.assign(open[1], {
+    windowId: 5,
+    pinned: true,
+    mutedInfo: { muted: true },
+  });
+  await picker.run("activate", 10);
+  await picker.run("pin", 10);
+  await picker.run("mute", 10);
+  await picker.run("close", 10);
+  await assert.rejects(picker.run("activate", 11), /unavailable/);
+  await assert.rejects(picker.run("close", 99), /Missing tab/);
+  assert.deepEqual(calls, [
+    ["update", 10, { active: true }],
+    ["focus", 5, { focused: true }],
+    ["update", 10, { pinned: false }],
+    ["update", 10, { muted: false }],
+    ["remove", 10],
+  ]);
+  picker.disconnect();
+  await assert.rejects(picker.run("close", 7), /closed/);
+});
+
+test("coalesces tab events and detaches listeners on dismiss", async () => {
+  const { api, open, updates, connect } = await setup();
+  const picker = connect();
+  await flush();
+  open[1].title = "Edited";
+  api.tabs.onUpdated.emit(10, { title: open[1].title });
+  api.tabs.onMoved.emit();
+  await delay(55);
+  assert.equal(updates.length, 2);
+  assert.equal(updates[1].tabs[1].title, "Edited");
+  api.tabs.onRemoved.emit();
+  picker.disconnect();
+  assert.equal(api.tabs.onUpdated.size(), 0);
+  assert.equal(api.tabs.onMoved.size(), 0);
+  await delay(55);
+  assert.equal(updates.length, 2);
+});
+
+test("resubscribes after worker suspension without leaking extra listeners", async () => {
+  const { api, open, updates, connect } = await setup();
+  const picker = connect();
+  await flush();
+  open[0].title = "Changed";
+  api.runtime.suspend();
+  await flush();
+  assert.equal(updates.length, 2);
+  assert.equal(updates[1].tabs[0].title, "Changed");
+  assert.equal(api.tabs.onUpdated.size(), 1);
+  picker.disconnect();
+  assert.equal(api.tabs.onUpdated.size(), 0);
+});

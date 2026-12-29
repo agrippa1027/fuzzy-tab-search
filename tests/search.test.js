@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createIndex } from "../src/search.js";
+
+function ids(results) {
+  return results.map(({ tab }) => tab.id);
+}
+
+test("empty queries use MRU and leave only the current tab for last", () => {
+  const tabs = Object.freeze([
+    { id: 1, windowId: 1, active: true, lastAccessed: 40 },
+    { id: 2, windowId: 2, active: true, lastAccessed: 30 },
+    { id: 3, windowId: 1, lastAccessed: 10 },
+    { id: 4, windowId: 1, lastAccessed: 20 },
+  ]);
+  const { search } = createIndex(tabs, 1);
+  assert.deepEqual(ids(search("  ")), [2, 4, 3, 1]);
+  assert.deepEqual(ids(search("@here")), [4, 3, 1]);
+  assert.equal(search("")[0].tab, tabs[1]);
+});
+
+test("rank by whole fields, prefixes, word starts and subsequences, then MRU", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, title: "Great Ideas Today" },
+      { id: 2, title: "legit" },
+      { id: 3, title: "More Git" },
+      { id: 4, title: "GitHub", lastAccessed: 1 },
+      { id: 5, title: "GitHub", lastAccessed: 2 },
+      { id: 6, title: "Git" },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("GiT")), [6, 5, 4, 3, 2, 1]);
+  assert.deepEqual(search("git").at(-1).titleMatches, [0, 6, 12]);
+  assert.deepEqual(ids(search("tg")), []);
+});
+
+test("initials in CamelCase rank ahead of incidental fragments", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, title: "Morning highlights" },
+      { id: 2, title: "GitHub" },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("gh")), [2, 1]);
+  assert.deepEqual(search("gh")[0].titleMatches, [0, 3]);
+});
+
+test("terms can span fields and return deduplicated raw offsets", () => {
+  const tab = {
+    title: "Pull Requests",
+    url: "https://www.github.com/org/repo",
+  };
+  const { search } = createIndex([tab], 1);
+  assert.deepEqual(search("req gh pr req"), [
+    {
+      tab,
+      duplicate: false,
+      titleMatches: [0, 5, 6, 7],
+      urlMatches: [12, 15],
+    },
+  ]);
+  assert.deepEqual(search("req missing"), []);
+});
+
+test("skip common URL prefixes unless the query explicitly includes one", () => {
+  const { search } = createIndex([{ url: "https://www.test.com" }], 1);
+  assert.deepEqual(search("h"), []);
+  assert.deepEqual(search("w"), []);
+  assert.deepEqual(search("https://")[0].urlMatches, [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(search("www.")[0].urlMatches, [8, 9, 10, 11]);
+});
+
+test("quoted phrases are contiguous, unknown or quoted filter tokens are text", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, title: "Guide to CSS Grid @work" },
+      { id: 2, title: "CSS display grid @pinned" },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("CSS grid")), [2, 1]);
+  assert.deepEqual(ids(search('"css grid" @work')), [1]);
+  assert.deepEqual(ids(search('"@pinned"')), [2]);
+  assert.deepEqual(ids(search("@pinned")), []);
+});
+
+test("combine an independent scope with case-insensitive filter tokens", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, windowId: 1, pinned: true, audible: true, title: "Radio" },
+      { id: 2, windowId: 1, discarded: true, mutedInfo: { muted: true } },
+      { id: 3, windowId: 2, audible: true, title: "Radio" },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("@AUDIO radio", "@here")), [1]);
+  assert.deepEqual(ids(search("@pinned @audio")), [1]);
+  assert.deepEqual(ids(search("@sleeping", "@muted")), [2]);
+  assert.deepEqual(ids(search("@muted @audio")), []);
+  assert.deepEqual(ids(search("radio")), [1, 3]);
+});
+
+test("duplicates require an identical nonempty URL across the whole snapshot", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, url: "https://test/1", windowId: 1 },
+      { id: 2, url: "https://test/1#part", windowId: 1 },
+      { id: 3, url: "https://test/1", windowId: 2 },
+      { id: 4, title: null },
+      { id: 5 },
+      { id: 6, url: "" },
+      { id: 7, url: "" },
+    ],
+    1,
+  );
+  assert.deepEqual(ids(search("@dupes")), [1, 3]);
+  assert.deepEqual(ids(search("@dupes", "@here")), [1]);
+  assert.equal(search("test")[0].duplicate, true);
+});
+
+test("highlight UTF-16 offsets for combining marks, precomposed accents and emoji", () => {
+  const { search } = createIndex([{ title: "Cafe\u0301 🦊Résumé" }], 1);
+  assert.deepEqual(search("CAFE")[0].titleMatches, [0, 1, 2, 3, 4]);
+  assert.deepEqual(search("🦊sum")[0].titleMatches, [6, 7, 10, 11, 12]);
+  assert.deepEqual(search("resume")[0].titleMatches, [8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(search("🦉"), []);
+});
+
+test("the reverse pass can prefer a tighter match after a long gap", () => {
+  const { search } = createIndex([{ title: "a very long abc" }], 1);
+  assert.deepEqual(search("ac")[0].titleMatches, [12, 14]);
+});

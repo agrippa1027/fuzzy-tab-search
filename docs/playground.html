@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fuzzy Tab Search · Local test</title>
+    <style>
+      body {
+        background: #1c1c1c;
+        color: #bcbcbc;
+        font:
+          16px/1.7 "Maple Mono NF",
+          Menlo,
+          monospace;
+        max-width: 640px;
+        margin: 18vh auto;
+        padding: 0 24px;
+      }
+      strong {
+        background: #e37d78;
+        color: #1c1c1c;
+        padding: 4px 10px;
+      }
+      h1 {
+        color: #dadada;
+        font-size: 26px;
+        margin: 24px 0;
+      }
+      kbd {
+        font: inherit;
+        color: #d7af87;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: max-content auto;
+        gap: 12px 24px;
+      }
+      dt {
+        color: #87afaf;
+      }
+      dd {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <strong>LOCAL TEST</strong>
+    <h1>Fuzzy Tab Search</h1>
+    <p>
+      Press <kbd>Ctrl Shift Space</kbd> to open the picker. Press
+      <kbd>Enter</kbd> with an empty search to return to your previous tab.
+    </p>
+    <dl>
+      <dt>dl ag</dt>
+      <dd>Find the Daily Log agenda.</dd>
+      <dt>@dupes</dt>
+      <dd>Find both copies of the Hubbamax palette.</dd>
+      <dt>Ctrl S</dt>
+      <dd>Pin the selection, then try <kbd>@pinned</kbd>.</dd>
+      <dt>?</dt>
+      <dd>See all shortcuts from an empty search.</dd>
+    </dl>
+    <script>
+      const sample = new Map([
+        ["#agenda", "Daily Log · Agenda"],
+        ["#palette", "Hubbamax · Palette"],
+      ]).get(location.hash);
+      if (sample) {
+        document.title = sample;
+        document.querySelector("h1").textContent = sample;
+        document.querySelector("strong").textContent = "SAMPLE TAB";
+      }
+    </script>
+  </body>
+</html>

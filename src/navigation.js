@@ -1,51 +1,47 @@
-const selectedClassName = "is-selected";
+import { createIndex } from "./search.js";
 
-export function getSelectedItem(tabList) {
-  return tabList.querySelector(`.${selectedClassName}`);
-}
+export class Picker {
+  query = "";
+  scope = "";
+  position = 0;
+  currentWindowId = -1;
+  index = createIndex([], -1);
+  results = this.index.search("");
 
-function setSelectedItem(item) {
-  item.classList.add(selectedClassName);
-}
-
-function clearSelectedItem(item) {
-  item.classList.remove(selectedClassName);
-}
-
-export function selectFirstItem(tabList) {
-  const firstItem = tabList.firstElementChild;
-
-  if (firstItem) {
-    setSelectedItem(firstItem);
-  }
-}
-
-export function moveSelection(tabList, direction) {
-  const current = getSelectedItem(tabList);
-
-  if (!current) {
-    selectFirstItem(tabList);
-    return;
+  get selected() {
+    return this.results[this.position];
   }
 
-  const next =
-    direction === "previous"
-      ? current.previousElementSibling
-      : current.nextElementSibling;
-
-  if (!next) {
-    return;
+  /** @param {chrome.tabs.Tab[]} tabs @param {number} windowId */
+  refresh(tabs, windowId) {
+    const id = this.selected?.tab.id;
+    this.currentWindowId = windowId;
+    this.index = createIndex(tabs, windowId);
+    this.results = this.index.search(this.query, this.scope);
+    // Preserve the same tab through reorders. After close, choose its
+    // successor, or the last remaining row if the tab was at the end.
+    const next = this.results.findIndex(({ tab }) => tab.id === id);
+    this.position =
+      next < 0
+        ? Math.max(0, Math.min(this.position, this.results.length - 1))
+        : next;
   }
 
-  clearSelectedItem(current);
-  setSelectedItem(next);
-  next.scrollIntoView({ block: "nearest" });
-}
+  /** @param {string} query @param {string} [scope] */
+  search(query, scope = this.scope) {
+    this.query = query;
+    this.scope = scope;
+    this.results = this.index.search(query, scope);
+    this.position = 0;
+  }
 
-export function clickSelectedItem(tabList) {
-  const selected = getSelectedItem(tabList);
-
-  if (selected) {
-    selected.click();
+  /** @param {number} delta */
+  move(delta) {
+    const n = this.results.length;
+    if (!n) return;
+    this.position =
+      Math.abs(delta) === 1
+        ? (this.position + delta + n) % n
+        : Math.max(0, Math.min(n - 1, this.position + delta));
   }
 }
