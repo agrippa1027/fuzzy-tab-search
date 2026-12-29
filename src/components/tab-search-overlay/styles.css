@@ -93,12 +93,6 @@ footer,
   gap: 18px;
   padding: 16px calc(var(--pad) - 6px) 16px var(--pad);
 }
-.logo {
-  background: var(--coral);
-  color: var(--base);
-  width: 28px;
-  height: 28px;
-}
 .search {
   font-size: 18px;
   color: var(--bright);
