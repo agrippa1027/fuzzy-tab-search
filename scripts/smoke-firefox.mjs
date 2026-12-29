@@ -1,4 +1,5 @@
 // Run with pnpm run smoke:firefox. This creates a fresh, headless Firefox profile.
+import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect } from "node:net";
@@ -158,6 +159,147 @@ async function smoke(call, origin) {
   await switchTo(first, false);
   await waitFor("switch to the existing tab", focused);
 
+  async function waitForPicker(selector) {
+    await waitFor("picker focus", () => read(mounted));
+    const element = await call("WebDriver:GetActiveElement");
+    const root = await call("WebDriver:GetShadowRoot", {
+      id: Object.values(element)[0],
+    });
+    let match;
+    await waitFor(selector, async () => {
+      const rows = await call("WebDriver:FindElementsFromShadowRoot", {
+        shadowRoot: Object.values(root)[0],
+        using: "css selector",
+        value: selector,
+      });
+      match = rows[0];
+      return !!match;
+    });
+    return Object.values(match)[0];
+  }
+  async function newTab(description) {
+    await waitFor(
+      description,
+      async () => (await windows()).length > before.length,
+    );
+    const handle = (await windows()).find((id) => !before.includes(id));
+    await switchTo(handle, false);
+    await call("WebDriver:ReleaseActions");
+    return handle;
+  }
+  async function closeAndReturn() {
+    await call("WebDriver:CloseWindow");
+    await switchTo(first);
+    await waitFor("focus after closing tab", focused);
+  }
+
+  // Visit a local video stand-in via a direct link, then close its tab.
+  const video = origin + "/watch?v=42";
+  await toggle();
+  await waitFor("link picker", () => read(mounted));
+  for (const char of video) await keys(char);
+  await keys(enter);
+  await newTab("direct link");
+  await waitFor("video title", () =>
+    read("document.title === 'Orchid Terrace - YouTube'"),
+  );
+  await closeAndReturn();
+
+  await toggle();
+  await waitFor("tabs-only picker", () => read(mounted));
+  for (const char of "orchid") await keys(char);
+  await keys("\ue009", ",");
+  const setup = await newTab("history setup");
+  await waitForPicker(".setup:not([hidden])");
+  await keys(enter);
+  await waitForPicker(
+    '.row[aria-selected=true][aria-label*="Orchid Terrace"][aria-label*="History"]',
+  );
+  // Tab still moves to This window, where history never appears.
+  await keys(tab);
+  await waitForPicker('[data-scope="@here"][aria-pressed=true]');
+  await waitForPicker(".empty:not([hidden])");
+  await keys("\ue008", tab);
+  await waitForPicker('.row[aria-selected=true][aria-label*="History"]');
+  // Edit the filled address to verify that Right arrow completed the URL.
+  await keys("\ue014");
+  await keys("7");
+  await keys(enter);
+  await waitFor(
+    "setup picker closing",
+    async () => !(await windows()).includes(setup),
+  );
+  await newTab("completed history link");
+  await waitFor(
+    "edited URL",
+    async () => (await call("WebDriver:GetCurrentURL")) === video + "7",
+  );
+  await closeAndReturn();
+
+  await toggle();
+  const historyPicker = await newTab("history picker");
+  await waitForPicker(".history[aria-pressed=true]");
+  for (const char of "orchid") await keys(char);
+  await waitForPicker('.row[aria-selected=true][aria-label*="Orchid Terrace"]');
+  await keys(enter);
+  await waitFor(
+    "history picker closing",
+    async () => !(await windows()).includes(historyPicker),
+  );
+  await newTab("closed page");
+  await waitFor(
+    "original video",
+    async () => (await call("WebDriver:GetCurrentURL")) === video,
+  );
+  await closeAndReturn();
+
+  // More closed videos than visible rows sets up the resizing regression.
+  await open("playlist/0", "tab");
+  for (let i = 1; i < 12; i++) await navigate(origin + "/playlist/" + i);
+  await closeAndReturn();
+  await toggle();
+  const settings = await newTab("history setting");
+  await waitForPicker(".history[aria-pressed=true]");
+  const dialog = await waitForPicker("dialog");
+  const bounds = () => call("WebDriver:GetElementRect", { id: dialog });
+  const initial = await bounds();
+  for (const char of "youtube") await keys(char);
+  await delay(250); // Let any stray, debounced history reply arrive.
+  await waitForPicker(
+    '.row[aria-selected=true][aria-setsize="1"][aria-label*="YouTube test tab"]',
+  );
+  assert.deepEqual(await bounds(), initial);
+  await keys("\ue009", "u");
+  for (const char of "terracotta") await keys(char);
+  await waitForPicker('.row[aria-setsize="3"][aria-label*="History"]');
+  assert.deepEqual(await bounds(), initial);
+  await keys("\ue009", "u");
+  for (const char of "@history youtube") await keys(char);
+  await waitForPicker('.row[aria-setsize="12"][aria-label*="History"]');
+  assert.deepEqual(await bounds(), initial);
+  await keys("\ue013"); // Up wraps to the last result and scrolls the list.
+  await waitForPicker('.row[aria-selected=true][aria-posinset="12"]');
+  assert.deepEqual(await bounds(), initial);
+  await keys("\ue009", "u");
+  for (const char of "you") await keys(char);
+  await waitForPicker("#suggestion:not([hidden])");
+  assert.deepEqual(await bounds(), initial);
+  await keys(tab);
+  await waitForPicker(".site-mode");
+  await keys(escape);
+  await waitForPicker("#suggestion:not([hidden])");
+  await keys("\ue009", ",");
+  await waitForPicker(".history[aria-pressed=false]");
+  await keys(escape).catch((error) => {
+    if (!error.message.includes("BrowsingContext")) throw error;
+  });
+  await waitFor(
+    "settings closing",
+    async () => !(await windows()).includes(settings),
+  );
+  await switchTo(first);
+  await call("WebDriver:ReleaseActions");
+
   await toggle();
   await waitFor("site picker focus", () => read(mounted));
   for (const char of "you") await keys(char);
@@ -185,12 +327,15 @@ async function smoke(call, origin) {
 const pages = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.setHeader("Content-Security-Policy", "default-src 'none'");
-  const title =
-    request.url === "/zanzibar"
-      ? "Zanzibar"
-      : request.url === "/origin"
-        ? "YouTube test tab"
-        : "Test page";
+  const title = request.url.startsWith("/playlist/")
+    ? "Terracotta playlist - YouTube"
+    : request.url === "/watch?v=42"
+      ? "Orchid Terrace - YouTube"
+      : request.url === "/zanzibar"
+        ? "Zanzibar"
+        : request.url === "/origin"
+          ? "YouTube test tab"
+          : "Test page";
   response.end(
     `<!doctype html><title>${title}</title><input id="seed" autofocus>`,
   );
@@ -211,6 +356,8 @@ try {
     args: ["-headless", "--marionette", "--remote-allow-system-access"],
     pref: {
       "marionette.port": port,
+      // Grant the requested optional permission in this disposable profile.
+      "extensions.webextOptionalPermissionPrompts": false,
       "network.proxy.type": 1,
       "network.proxy.ssl": "127.0.0.1",
       "network.proxy.ssl_port": pages.address().port,

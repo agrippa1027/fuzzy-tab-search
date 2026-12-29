@@ -1,6 +1,6 @@
 # Fuzzy Tab Search privacy policy
 
-Fuzzy Tab Search helps you find and manage tabs and open site searches. Matching and suggestions run on your device. The extension has no account system or server.
+Fuzzy Tab Search helps you find and manage tabs, reopen visited pages, open links and search sites. Matching and suggestions run on your device. The extension has no account system or server.
 
 ## What the extension uses
 
@@ -8,11 +8,17 @@ When you open the picker, the extension asks your browser for open tabs. It uses
 
 The extension uses temporary access to the active page to display the picker. It does not search the contents of web pages. On pages where the browser blocks the picker, it opens a temporary extension tab instead.
 
-Site suggestions use a built-in list and the domain you type. The extension does not read your saved browsing history.
+History suggestions are off by default. If you grant the optional history permission, the picker uses a temporary extension tab in regular windows. It searches history when you use `@history` or when no open tab or direct link matches. Both searches require at least two characters in All tabs.
+
+The picker uses page titles, URLs and last visit times to suggest pages. It also checks up to 250 recent pages for fuzzy matches. History results stay in the extension page. The extension never searches history in private windows and never edits or deletes your visits. Click **History on** or press **Ctrl + ,** to revoke access.
+
+Site suggestions use a built-in list and the domain you type, independently of history.
 
 ## What happens to that information
 
-The extension keeps its working list, suggestions and search text in memory while the picker is open. It does not save its own history, send data to the developer, sell data, or use analytics or advertising.
+The extension keeps its working list, suggestions and search text in memory while the picker is open. When you enable history from a web page, the extension holds your current query in memory for up to 15 seconds to pass it to the temporary picker. It does not save its own history, send data to the developer, sell data, or use analytics or advertising.
+
+Pasting a link or filling a history URL stays local. When you open a link or a history result, the browser visits that address and the destination receives the normal page request.
 
 Typing and accepting a suggestion with **Tab** stay local. When you submit a site search with **Enter** or the search button, your browser opens the selected site's results page with your query. When the picker says **via Google**, the browser sends the chosen domain and query to Google for a site-restricted search. The destination's privacy policy applies, and your browser may record the results URL in its history.
 
@@ -20,7 +26,7 @@ When you choose a tab action, your browser switches, pins, mutes or closes that 
 
 ## Limited use
 
-Fuzzy Tab Search uses tab information and search text only to help you find and manage tabs and launch searches you choose. Its use and handling of this data follow the Chrome Web Store User Data Policy, including the [Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use). The extension does not use data for advertising, profiling, credit decisions or lending.
+Fuzzy Tab Search uses tab information, optional history data and search text only to help you find and manage tabs, reopen pages and launch searches you choose. Its use and handling of this data follow the Chrome Web Store User Data Policy, including the [Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use). The extension does not use data for advertising, profiling, credit decisions or lending.
 
 ## Questions
 

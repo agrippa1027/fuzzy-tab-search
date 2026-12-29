@@ -133,7 +133,7 @@ function highlights({ offsets }, positions) {
 }
 
 /** @param {string} query */
-function parse(query) {
+export function parse(query) {
   /** @type {Term[]} */
   const terms = [];
   const filters = new Set();
@@ -150,6 +150,38 @@ function parse(query) {
 }
 
 /**
+ * @param {Field} title @param {Field} url @param {Term[]} terms
+ */
+function matchFields(title, url, terms) {
+  let score = 0;
+  const titlePositions = [];
+  const urlPositions = [];
+  for (const term of terms) {
+    const a = match(title, term);
+    const b = match(url, term);
+    if (a && (!b || a.score + TITLE_BONUS >= b.score)) {
+      score += a.score + TITLE_BONUS;
+      for (const pos of a.positions) titlePositions.push(pos);
+    } else if (b) {
+      score += b.score;
+      for (const pos of b.positions) urlPositions.push(pos);
+    } else {
+      return;
+    }
+  }
+  return {
+    score,
+    titleMatches: highlights(title, titlePositions),
+    urlMatches: highlights(url, urlPositions),
+  };
+}
+
+/** @param {string | undefined} title @param {string} url @param {Term[]} terms */
+export function matchPage(title, url, terms) {
+  return matchFields(prepare(title), prepare(url, true), terms);
+}
+
+/**
  * Normalize once per tab snapshot. Search results refer to the original tabs.
  * @param {readonly Tab[]} tabs
  * @param {number} currentWindowId
@@ -159,11 +191,13 @@ export function createIndex(tabs, currentWindowId) {
   const isCurrent = (tab) =>
     Number(tab.active === true && tab.windowId === currentWindowId);
   const hasPinned = tabs.some((tab) => tab.pinned);
-  const seen = new Set();
+  /** @type {Map<string, Tab>} */
+  const byUrl = new Map();
   const duplicates = new Set();
-  for (const { url } of tabs) {
-    if (url && seen.has(url)) duplicates.add(url);
-    seen.add(url);
+  for (const tab of tabs) {
+    if (!tab.url) continue;
+    if (byUrl.has(tab.url)) duplicates.add(tab.url);
+    else byUrl.set(tab.url, tab);
   }
 
   const entries = [...tabs]
@@ -188,7 +222,7 @@ export function createIndex(tabs, currentWindowId) {
     const { terms, filters } = parse(query);
     if (scope) filters.add(scope.toLowerCase());
     const results = [];
-    tabs: for (const { tab, title, url, duplicate } of entries) {
+    for (const { tab, title, url, duplicate } of entries) {
       if (
         (filters.has("@here") && tab.windowId !== currentWindowId) ||
         (filters.has("@pinned") && !tab.pinned) ||
@@ -199,30 +233,12 @@ export function createIndex(tabs, currentWindowId) {
       )
         continue;
 
-      let score = 0;
-      const titlePositions = [];
-      const urlPositions = [];
-      for (const term of terms) {
-        const a = match(title, term);
-        const b = match(url, term);
-        if (a && (!b || a.score + TITLE_BONUS >= b.score)) {
-          score += a.score + TITLE_BONUS;
-          for (const pos of a.positions) titlePositions.push(pos);
-        } else if (b) {
-          score += b.score;
-          for (const pos of b.positions) urlPositions.push(pos);
-        } else {
-          continue tabs;
-        }
-      }
+      const matched = matchFields(title, url, terms);
+      if (!matched) continue;
+      const { score, titleMatches, urlMatches } = matched;
       results.push({
         score,
-        result: {
-          tab,
-          duplicate,
-          titleMatches: highlights(title, titlePositions),
-          urlMatches: highlights(url, urlPositions),
-        },
+        result: { tab, duplicate, titleMatches, urlMatches },
       });
     }
     // Rank matches within each group, preserving MRU order for ties.
@@ -236,5 +252,5 @@ export function createIndex(tabs, currentWindowId) {
     return results.map(({ result }) => result);
   }
 
-  return { search, previousTabId: entries[0]?.tab.id };
+  return { search, byUrl, duplicates, previousTabId: entries[0]?.tab.id };
 }

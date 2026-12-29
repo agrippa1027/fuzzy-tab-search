@@ -12,10 +12,17 @@ function toggle() {
   if (overlay) return overlay.close();
   if (!(document instanceof HTMLDocument) || !document.body) return false;
 
-  const picker = new TabSearchOverlay(() => {
-    overlay = undefined;
-    if (standalone) window.close();
-  });
+  const picker = new TabSearchOverlay(
+    () => {
+      overlay = undefined;
+      if (standalone) window.close();
+    },
+    standalone
+      ? typeof browser !== "undefined"
+        ? browser
+        : chrome
+      : undefined,
+  );
   picker.open();
   overlay = picker;
 }

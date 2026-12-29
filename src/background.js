@@ -1,9 +1,11 @@
 import { PICKER_PORT, RUN, TOGGLE } from "./message-types.js";
-import { searchUrl } from "./sites.js";
+import { searchUrl, webUrl } from "./sites.js";
 
 const api = typeof browser !== "undefined" ? browser : chrome;
 const { runtime, tabs } = api;
 const pickerUrl = runtime.getURL("picker.html");
+/** @type {Map<string, string>} */
+const setupQueries = new Map();
 
 /** @param {chrome.tabs.Tab} tab */
 function isPicker(tab) {
@@ -25,6 +27,13 @@ async function openPicker(tab) {
   if (id == null) return;
   if (isPicker(active)) return tabs.remove(id);
 
+  // Keep browsing history entirely inside the extension's own document.
+  if (
+    !active.incognito &&
+    (await api.permissions.contains({ permissions: ["history"] }))
+  )
+    return openStandalone(id);
+
   let handled = await toggle(id);
   if (handled == null) {
     try {
@@ -39,14 +48,29 @@ async function openPicker(tab) {
     }
   }
   if (handled) return;
+  return openStandalone(id);
+}
 
+/** @param {number} id @param {string} [setupQuery] */
+async function openStandalone(id, setupQuery) {
   // Don't steal focus if the user switched tabs while injection was pending.
   const current = await tabs.get(id);
   if (!current.active) return;
+  const url = new URL(pickerUrl);
+  url.searchParams.set("origin", String(id));
+  if (setupQuery !== undefined) {
+    if (current.incognito)
+      throw new Error("History unavailable in private windows.");
+    // Hand the query to the new picker once, without putting it in a URL.
+    const token = crypto.randomUUID();
+    setupQueries.set(token, setupQuery);
+    setTimeout(() => setupQueries.delete(token), 15000);
+    url.searchParams.set("setup", token);
+  }
   await tabs.create({
     openerTabId: id,
     windowId: current.windowId,
-    url: pickerUrl + "?origin=" + id,
+    url: url.href,
   });
 }
 
@@ -94,18 +118,35 @@ async function runAction(action, tabId, incognito) {
   }
 }
 
-/** @param {{host: string, query: string}} request @param {number} windowId */
-async function searchSite({ host, query }, windowId) {
-  await tabs.create({ windowId, active: true, url: searchUrl(host, query) });
+/**
+ * @param {{action: string, host: string, query: string, url: string, tabId: number}} message
+ * @param {chrome.tabs.Tab} source
+ */
+async function handleAction(message, source) {
+  const { action, host, query } = message;
+  if (action === "setup-history") {
+    if (
+      source.incognito ||
+      source.id == null ||
+      typeof query !== "string" ||
+      query.length > 65536
+    )
+      throw new Error("History unavailable.");
+    return openStandalone(source.id, query);
+  }
+  if (action === "search" || action === "open") {
+    const url =
+      action === "search" ? searchUrl(host, query) : webUrl(message.url);
+    if (!url) throw new Error("Invalid web address.");
+    await tabs.create({ windowId: source.windowId, active: true, url });
+    return;
+  }
+  return runAction(action, message.tabId, source.incognito);
 }
 
 runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type !== RUN || sender.id !== runtime.id || !sender.tab) return;
-  const task =
-    message.action === "search"
-      ? searchSite(message, sender.tab.windowId)
-      : runAction(message.action, message.tabId, sender.tab.incognito);
-  task.then(
+  handleAction(message, sender.tab).then(
     () => respond({ ok: true }),
     (error) => respond({ ok: false, error: error.message }),
   );
@@ -119,12 +160,19 @@ runtime.onMessage.addListener((message, sender, respond) => {
  * @param {chrome.tabs.Tab} source
  */
 function snapshot(all, source) {
-  const origin =
+  const params =
     source.active && isPicker(source) && source.url
-      ? Number(new URL(source.url).searchParams.get("origin"))
+      ? new URL(source.url).searchParams
       : undefined;
+  const origin = Number(params?.get("origin"));
+  const token = params?.get("setup");
+  const setupQuery =
+    token && !source.incognito ? setupQueries.get(token) : undefined;
+  if (token) setupQueries.delete(token);
   return {
     currentWindowId: source.windowId,
+    incognito: source.incognito,
+    setupQuery,
     tabs: all
       .filter(
         (tab) =>

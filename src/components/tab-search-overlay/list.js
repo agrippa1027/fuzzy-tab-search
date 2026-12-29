@@ -57,6 +57,7 @@ export class TabList {
     for (let i = first; i < end; i++) {
       if (visible.has(i)) continue;
       const row = tabRow(picker.results[i], picker.currentWindowId);
+      row.id = "result-" + i;
       row.style.top = i * height + "px";
       row.dataset.index = String(i);
       row.setAttribute("aria-posinset", String(i + 1));

@@ -1,6 +1,6 @@
-import { icon, siteIcon } from "../icons.js";
+import { icon } from "../icons.js";
 
-/** @typedef {import("../../search.js").Result} Result */
+/** @typedef {import("../../navigation.js").PickerResult} Result */
 
 /** Append untrusted tab strings as text. Only adjacent matches share a mark.
  * @param {HTMLElement} element @param {string} text @param {number[]} indices */
@@ -47,20 +47,15 @@ function span(name) {
 }
 
 /** @param {Result} result @param {number} currentWindowId */
-export function tabRow(
-  { tab, titleMatches, urlMatches, duplicate },
-  currentWindowId,
-) {
+export function tabRow(result, currentWindowId) {
+  const { titleMatches, urlMatches } = result;
+  const entry = "tab" in result ? result.tab : result;
   const row = document.createElement("div");
   row.className = "row";
-  row.id = "tab-" + tab.id;
   row.setAttribute("role", "option");
-  const url = tab.url || "";
+  const url = entry.url || "";
   const host = hostname(url);
-  const name = tab.title || host || "Untitled tab";
-  const type = siteIcon(host, url);
-  const site = span("site " + type);
-  site.append(icon(type));
+  const name = entry.title || host || "Untitled tab";
 
   const title = span("title");
   title.dir = "auto";
@@ -97,24 +92,33 @@ export function tabRow(
     flags.append(icon(glyph));
     labels.push(label);
   }
-  if (tab.windowId !== currentWindowId) flag("window", "Other window");
-  if (duplicate) flag("copy", "Duplicate");
-  if (tab.discarded) flag("sleeping", "Sleeping");
-  if (tab.pinned) flag("pin", "Pinned");
-  if (tab.mutedInfo?.muted) flag("muted", "Muted");
-  else if (tab.audible) flag("speaker", "Playing audio");
-  flags.title = labels.join(", ");
   const age = span("age");
-  if (tab.active && tab.windowId === currentWindowId) {
-    age.textContent = "here";
-    age.classList.add("current");
-    labels.push("Current tab");
+  if ("tab" in result) {
+    const { tab, duplicate } = result;
+    if (tab.windowId !== currentWindowId) flag("window", "Other window");
+    if (duplicate) flag("copy", "Duplicate");
+    if (tab.discarded) flag("sleeping", "Sleeping");
+    if (tab.pinned) flag("pin", "Pinned");
+    if (tab.mutedInfo?.muted) flag("muted", "Muted");
+    else if (tab.audible) flag("speaker", "Playing audio");
+    if (tab.active && tab.windowId === currentWindowId) {
+      age.textContent = "here";
+      age.classList.add("current");
+      labels.push("Current tab");
+    } else {
+      age.textContent = elapsed(tab.lastAccessed);
+    }
+  } else if (result.kind === "history") {
+    flag("history", "History");
+    flags.append("History");
+    age.textContent = elapsed(result.lastVisitTime);
   } else {
-    age.textContent = elapsed(tab.lastAccessed);
+    flag("link", "Open link");
+    flags.append("Open link");
   }
-
+  flags.title = labels.join(", ");
   row.setAttribute("aria-label", [name, host, ...labels].join(", "));
   row.title = name + "\n" + url;
-  row.append(icon("arrow"), site, title, flags, domain, age);
+  row.append(icon("arrow"), title, flags, domain, age);
   return row;
 }

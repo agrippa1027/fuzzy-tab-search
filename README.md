@@ -36,13 +36,25 @@ Combine the visible filters with any of these terms, such as `@here @pinned docs
 | `@sleeping` | Unloaded tabs                                           |
 | `@dupes`    | All copies of an identical, nonempty URL across windows |
 
+## Reopen a page or paste a link
+
+In **All tabs**, paste a web address and press **Enter**. The picker switches to an exact open tab or opens the link in a new tab in the same window. HTTP and HTTPS links work, including long URLs with query strings. A bare domain such as `example.org` uses HTTPS. If you type a dotted name that also matches a tab title, select **Open link** to visit the address.
+
+To find pages you’ve closed, click **History off** or press **Ctrl + ,** and allow history access. The browser remembers your choice. With history on, the picker uses a temporary extension tab so websites never receive history results. Use the same control to turn it off.
+
+Type part of a closed YouTube video’s title. If you’ve entered at least two characters and no open tab or direct link matches, the picker suggests up to three **History** results. Select one with **↑ / ↓** and press **Enter** to reopen it. To edit the destination first, press **→** at the end of the query to fill in its URL. **Ctrl Y** copies the selected URL.
+
+If you have YouTube open, `youtube` shows your open tabs. Type `@history youtube` to search closed pages instead. This shows up to 12 results in the same scrollable list. The picker keeps its height as you type.
+
+History searches include older visits by title and URL, plus fuzzy matching on the 250 most recent pages. The picker skips URLs that are already open. Private windows, tab filters and site search never look up history.
+
 ## Search a site
 
 In **All tabs**, type `you`, press **Tab** when YouTube appears, type a query and press **Enter**. The results open in a new tab in the same window. Pressing Enter before Tab still switches to the selected open tab.
 
 Suggestions start after two letters. The built-in list includes Google, YouTube, Reddit, DuckDuckGo, Bing, Brave Search, GitHub, Wikipedia, Stack Overflow, Amazon and npm.
 
-For another site, type a full domain such as `example.org`. The **via Google** label means the picker will use Google's `site:` filter. Suggestions stay local and use no browsing history. Only submitting a search sends the query to the named destination.
+For another site, type a full domain such as `example.org`. The **via Google** label means the picker will use Google's `site:` filter. Site suggestions come from the built-in list and typed domains. Only submitting a search sends the query to the named destination.
 
 ## Keys
 
@@ -51,7 +63,9 @@ For another site, type a full domain such as `example.org`. The **via Google** l
 | ↑ / ↓ or Ctrl P / Ctrl N          | Move through results                                                                                                |
 | Page Up / Page Down               | Move a page                                                                                                         |
 | Tab / Shift Tab                   | Tab accepts a suggested site when shown. Otherwise, cycle filters forward or backward                               |
-| Enter                             | Switch to the selected tab or submit a site search in a new tab                                                     |
+| Enter                             | Switch to the selected tab, open a link or history result, or submit a site search                                 |
+| → at the end of the query         | Fill in the selected history URL for editing                                                                       |
+| Ctrl ,                            | Turn history suggestions on or off in regular windows                                                              |
 | Ctrl S                            | Pin or unpin                                                                                                        |
 | Ctrl M                            | Mute or unmute                                                                                                      |
 | Ctrl Y                            | Copy the URL where clipboard access is available                                                                    |
@@ -68,7 +82,7 @@ The Ctrl shortcuts use the Control key on macOS. You can also open the picker fr
 - In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
 - In Chrome, enable **Developer mode** in `chrome://extensions`, choose **Load unpacked** and select `dist/chrome`.
 - `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
-- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It uses local WebDriver keyboard input to test the browser shortcut, focus restoration, switching between windows, restricted pages and the YouTube search URL. The test blocks outbound HTTPS locally.
+- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests the browser shortcut, focus restoration, switching between windows, restricted pages, opening links, history autocomplete, filter cycling and YouTube search. It grants the optional permission in the test profile and blocks outbound HTTPS locally.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
 
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
@@ -80,6 +94,7 @@ The extension uses `tabs` to read and manage open tabs. The toolbar button or ke
 - `src/background.js` targets stable tab IDs and subscribes to tab changes while the picker is open.
 - `src/messages.js` handles the connection and action responses. `src/index.js` mounts the same UI in the page or in a fallback extension tab.
 - `src/search.js` indexes each tab snapshot once. `src/navigation.js` keeps the selected tab stable as other tabs move or close.
-- `src/sites.js` matches site prefixes against the built-in list and builds search URLs.
+- `src/history.js` queries browser history in the extension page and ranks matches with the tab matcher. It discards stale replies as the query changes.
+- `src/sites.js` validates web links, matches site prefixes against the built-in list and builds search URLs.
 - `src/components/` renders a native modal dialog in a single closed shadow root. The list keeps only nearby rows and the active option mounted.
 - `src/manifest.json` is the Firefox source. Webpack generates a separate Chrome service worker manifest. Both builds have zero runtime package dependencies.

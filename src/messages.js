@@ -26,7 +26,7 @@ export function onToggle(callback) {
  * Keep a subscription only for the lifetime of a visible picker. Commands use
  * independent messages so a sleeping service worker can still handle them.
  * @param {{
- *   onTabs: (tabs: chrome.tabs.Tab[], currentWindowId: number) => void,
+ *   onTabs: (tabs: chrome.tabs.Tab[], currentWindowId: number, incognito: boolean, setupQuery?: string) => void,
  *   onError: (error: Error) => void,
  * }} handlers
  */
@@ -45,7 +45,12 @@ export function connectPicker({ onTabs, onError }) {
         return;
       }
       ready = true;
-      onTabs(message.tabs, message.currentWindowId);
+      onTabs(
+        message.tabs,
+        message.currentWindowId,
+        message.incognito,
+        message.setupQuery,
+      );
     });
     port.onDisconnect.addListener(() => {
       const reason = runtime.lastError?.message;
@@ -79,6 +84,14 @@ export function connectPicker({ onTabs, onError }) {
     /** @param {string} host @param {string} query */
     search(host, query) {
       return send({ action: "search", host, query });
+    },
+    /** @param {string} url */
+    open(url) {
+      return send({ action: "open", url });
+    },
+    /** @param {string} query */
+    setupHistory(query) {
+      return send({ action: "setup-history", query });
     },
     disconnect() {
       closed = true;

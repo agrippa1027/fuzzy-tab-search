@@ -195,9 +195,41 @@ nav button {
   color: var(--teal);
   font-weight: bold;
 }
-nav button[aria-pressed="true"] {
+nav [data-scope][aria-pressed="true"] {
   color: var(--base);
   background: var(--coral);
+}
+nav .history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: normal;
+  margin-left: auto;
+}
+.history [data-icon] {
+  display: flex;
+}
+.history[aria-pressed="true"] {
+  color: var(--gold);
+}
+.setup {
+  padding: var(--pad);
+}
+.setup p {
+  max-width: 72ch;
+  margin: 10px 0 20px;
+}
+.setup button {
+  color: var(--teal);
+  padding: 6px 12px;
+  margin-right: 10px;
+  background: var(--panel);
+}
+dialog:has(.setup:not([hidden]))
+  :is(nav, .body, .preview, footer, .count, #suggestion, .completion) {
+  display: none;
 }
 nav .cycle {
   padding: 4px 0;
@@ -229,7 +261,7 @@ kbd {
 .row {
   position: absolute;
   display: grid;
-  grid-template-columns: 16px 20px minmax(0, 1fr) auto 23% 5ch;
+  grid-template-columns: 16px minmax(0, 1fr) auto 23% 5ch;
   gap: 12px;
   align-items: center;
   height: var(--row-height);
@@ -252,34 +284,14 @@ kbd {
 .row[aria-selected="true"] > svg {
   visibility: visible;
 }
-.site,
 .flags,
 .preview [data-icon="link"] {
   display: flex;
   align-items: center;
-  color: var(--teal);
-}
-.site.code,
-.site.play,
-.site.mail {
-  color: var(--coral);
-}
-.site.file,
-.site.search {
-  color: var(--gold);
-}
-.site.music,
-.site.chat {
-  color: #c096c0;
-}
-.site.terminal {
-  color: #87d787;
-}
-.site.book {
-  color: #5fafd7;
 }
 .flags {
   gap: 6px;
+  font-size: 13px;
   color: var(--gold);
 }
 .flags svg {
@@ -444,7 +456,7 @@ dd {
     display: none;
   }
   .row {
-    grid-template-columns: 14px 18px minmax(0, 1fr) auto 4ch;
+    grid-template-columns: 14px minmax(0, 1fr) auto 4ch;
   }
   nav {
     gap: 4px;
@@ -466,16 +478,20 @@ dd {
     gap: 5px;
   }
 }
+@media (max-width: 400px) {
+  .age {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+}
 @media (max-width: 400px), (max-height: 340px) {
-  .age,
   .count,
   .keys,
   .site-mode footer [data-action="help"],
   .preview {
     display: none;
-  }
-  .row {
-    grid-template-columns: 14px 18px minmax(0, 1fr) auto;
   }
   .help {
     font-size: 12px;

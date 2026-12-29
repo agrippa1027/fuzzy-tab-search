@@ -16,12 +16,11 @@
         class="search"
         type="text"
         role="combobox"
-        aria-label="Search open tabs"
-        maxlength="512"
+        aria-label="Search tabs or paste a link"
         aria-expanded="true"
         aria-autocomplete="both"
         aria-controls="results"
-        placeholder="Search tabs…"
+        placeholder="Search tabs or paste a link…"
         autocomplete="off"
         autofocus
         spellcheck="false"
@@ -44,6 +43,16 @@
       data-icon="close"
     ></button>
   </div>
+  <section class="setup" hidden aria-labelledby="setup-title">
+    <h2 id="setup-title">Include browsing history?</h2>
+    <p>
+      See up to three visited pages when no tab matches, or type
+      <kbd>@history</kbd> to search closed pages. Searches stay on your device
+      in a temporary extension tab.
+    </p>
+    <button data-action="history"><kbd>Enter</kbd> Enable history</button>
+    <button data-action="dismiss"><kbd>Esc</kbd> Skip</button>
+  </section>
   <nav aria-label="Filter tabs">
     <button data-scope="" aria-pressed="true">All tabs</button>
     <button data-scope="@here">This window</button>
@@ -57,9 +66,18 @@
     >
       <kbd>Tab</kbd> cycle
     </button>
+    <button
+      class="history"
+      data-action="history"
+      aria-pressed="false"
+      hidden
+      title="Include browsing history (Ctrl ,)"
+    >
+      <span data-icon="history"></span> History <span class="state">off</span>
+    </button>
   </nav>
   <div class="body">
-    <div class="list" role="listbox" id="results" aria-label="Open tabs">
+    <div class="list" role="listbox" id="results" aria-label="Search results">
       <div class="rows"></div>
     </div>
     <div class="empty" role="status">
@@ -75,9 +93,13 @@
           <dt>PgUp / PgDn</dt>
           <dd>Move a page</dd>
           <dt>Tab / Shift Tab</dt>
-          <dd>Cycle filters</dd>
+          <dd>Accept site or cycle filters</dd>
           <dt>Enter</dt>
-          <dd>Switch to tab</dd>
+          <dd>Switch or open link</dd>
+          <dt>→ at end</dt>
+          <dd>Fill selected history URL</dd>
+          <dt>Ctrl ,</dt>
+          <dd>Turn history on or off</dd>
           <dt>Ctrl S</dt>
           <dd>Pin or unpin</dd>
           <dt>Ctrl M</dt>
@@ -97,6 +119,10 @@
           <dd>Match both terms</dd>
           <dt>"pull request"</dt>
           <dd>Exact phrase</dd>
+          <dt>Paste → Enter</dt>
+          <dd>Open a web link</dd>
+          <dt>@history video</dt>
+          <dd>Search closed pages only</dd>
         </dl>
       </section>
       <section>
@@ -153,7 +179,10 @@
   <footer>
     <div class="keys">
       <span><kbd>↑ ↓</kbd> move</span>
-      <button data-action="activate"><kbd>Enter</kbd> switch</button>
+      <button data-action="activate">
+        <kbd>Enter</kbd> <span>switch</span>
+      </button>
+      <button data-action="complete" hidden><kbd>→</kbd> fill URL</button>
       <button data-action="close"><kbd>Ctrl X</kbd> close</button>
       <button data-action="copy"><kbd>Ctrl Y</kbd> copy URL</button>
     </div>

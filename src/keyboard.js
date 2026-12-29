@@ -19,6 +19,8 @@ export function shortcut(event, input, inSite = false) {
         return "copy";
       case "u":
         return "clear";
+      case ",":
+        return "history";
       case "/":
         return "help";
     }
@@ -38,6 +40,16 @@ export function shortcut(event, input, inSite = false) {
       return (!inSite && !input.value) || input.readOnly ? "help" : undefined;
     case "ArrowUp":
       return "previous";
+    case "ArrowRight":
+      if (
+        !event.shiftKey &&
+        !inSite &&
+        !input.readOnly &&
+        input.selectionStart === input.value.length &&
+        input.selectionEnd === input.value.length
+      )
+        return "complete";
+      return;
     case "ArrowDown":
       return "next";
     case "PageUp":

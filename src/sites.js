@@ -3,8 +3,7 @@ function provider(name, host, url, param = "q") {
   return { name, host, url, param };
 }
 
-// Navigation is limited to these fixed destinations. An unknown domain
-// becomes part of a Google query, never a URL supplied by a page.
+// Site searches use fixed destinations. Direct navigation is separate.
 const google = provider(
   "Google",
   "google.com",
@@ -50,6 +49,37 @@ function validHost(host) {
     /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) &&
     !/\.(?:local|localhost|internal|lan|home|onion)$/.test(host)
   );
+}
+
+/**
+ * Parse explicit web links from input, history or extension messages.
+ * Only the input field may infer HTTPS from a bare domain.
+ * @param {string} value @param {boolean} [allowDomain]
+ */
+export function webUrl(value, allowDomain = false) {
+  if (typeof value !== "string") return;
+  const text = value.trim();
+  if (!text || text.length > 65536 || /[\s\\\x00-\x1f\x7f]/.test(text)) return;
+  const explicit = /^https?:\/\//i.test(text);
+  const authority = text.replace(/^https?:\/\//i, "").split(/[/?#]/, 1)[0];
+  if (!authority || authority.includes("@")) return;
+  if (!explicit) {
+    const host = authority.replace(/:\d+$/, "").toLowerCase();
+    if (!allowDomain || !validHost(host)) return;
+  }
+  try {
+    const url = new URL(explicit ? text : "https://" + text);
+    if (
+      url.username ||
+      url.password ||
+      !url.hostname ||
+      url.href.length > 65536
+    )
+      return;
+    return url.href;
+  } catch {
+    return;
+  }
 }
 
 /** @typedef {{name: string, host: string, viaGoogle: boolean}} Site */

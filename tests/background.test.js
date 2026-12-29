@@ -106,6 +106,7 @@ async function setup() {
   const api = {
     runtime,
     tabs,
+    permissions: { contains: async () => false },
     commands: { onCommand: event() },
     action: { onClicked: event() },
     scripting: {
@@ -130,7 +131,8 @@ async function setup() {
   const connect = () =>
     connectPicker({
       onError: assert.fail,
-      onTabs: (tabs, windowId) => updates.push({ tabs, windowId }),
+      onTabs: (tabs, windowId, incognito, setupQuery) =>
+        updates.push({ tabs, windowId, incognito, setupQuery }),
     });
   return { api, sender, calls, open, updates, connect, onToggle };
 }
@@ -270,4 +272,94 @@ test("site searches create active tabs in the sender's window and reject invalid
     ],
   ]);
   privatePicker.disconnect();
+});
+
+test("direct navigation validates URLs again in the worker and uses the sender's window", async () => {
+  const { connect, calls, sender, open } = await setup();
+  const picker = connect();
+  for (const input of [
+    "javascript:alert(1)",
+    "data:text/plain,test",
+    "file:///tmp/test",
+    "about:blank",
+    "chrome://settings",
+    "example.org",
+    "//example.org",
+    "https:///example.org",
+    "https://user:pass@example.org",
+    "https://@example.org",
+    "https://site.test/a b",
+    "https://site.test\\other",
+    "https://site.test/\nx",
+    "https://",
+    "",
+    null,
+    0,
+  ])
+    await assert.rejects(picker.open(input), /Invalid web address/);
+  const url = "https://example.org/watch?v=abc&list=xyz#t=5";
+  await picker.open("  " + url + "  ");
+  picker.disconnect();
+  sender.tab = open[2];
+  const privatePicker = connect();
+  await privatePicker.open("http://localhost:9000/test");
+  assert.deepEqual(calls, [
+    ["create", { windowId: 1, active: true, url }],
+    [
+      "create",
+      { windowId: 3, active: true, url: "http://localhost:9000/test" },
+    ],
+  ]);
+  privatePicker.disconnect();
+});
+
+test("history access routes only normal windows through the extension page", async () => {
+  const { api, open, calls, connect, sender, updates } = await setup();
+  let checks = 0;
+  api.permissions.contains = async (request) => {
+    checks++;
+    assert.deepEqual(request, { permissions: ["history"] });
+    return true;
+  };
+  api.scripting.executeScript = async ({ target }) => calls.push(target.tabId);
+  api.commands.onCommand.emit("open-fuzzy-tab-search", open[0]);
+  await flush();
+  assert.deepEqual(calls, [
+    [
+      "create",
+      {
+        openerTabId: 7,
+        windowId: 1,
+        url: api.runtime.getURL("picker.html?origin=7"),
+      },
+    ],
+  ]);
+  sender.tab = open[2];
+  api.action.onClicked.emit(sender.tab);
+  await flush();
+  assert.equal(calls[1], 11);
+  assert.equal(checks, 1);
+  const picker = connect();
+  await flush();
+  assert.equal(updates[0].incognito, true);
+  await assert.rejects(picker.setupHistory("orchid"), /unavailable/);
+  picker.disconnect();
+});
+
+test("setup hands off the query once without embedding it in the picker URL", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { open, calls, connect, sender, updates, api } = await setup();
+  const original = connect();
+  await original.setupHistory("orchid");
+  original.disconnect();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].url.includes("orchid"), false);
+  sender.tab = open.at(-1);
+  const picker = connect();
+  await flush();
+  assert.equal(updates.at(-1).setupQuery, "orchid");
+  api.runtime.suspend();
+  await flush();
+  assert.equal(updates.at(-1).setupQuery, undefined);
+  picker.disconnect();
 });
