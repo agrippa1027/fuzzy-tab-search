@@ -38,7 +38,9 @@ async function marionette(socket) {
     socket.write(Buffer.byteLength(body) + ":" + body);
     const [, , error, response] = await receive();
     if (error) throw Error(method + ": " + error.message);
-    return response?.value ?? response;
+    // A script interrupted by a navigation can return { value: null }.
+    // Let waitFor retry instead of treating the response wrapper as success.
+    return response?.value === undefined ? response : response.value;
   };
 }
 
@@ -236,16 +238,34 @@ async function smoke(call, origin) {
   );
   await closeAndReturn();
 
-  await toggle();
-  const historyPicker = await newTab("history picker");
-  await waitForPicker(".history[aria-pressed=true]");
+  async function openHistoryOverlay() {
+    await toggle();
+    await waitForPicker("iframe");
+    assert.equal((await windows()).length, before.length);
+    assert.equal(await call("WebDriver:GetCurrentURL"), origin + "/origin");
+    await call("WebDriver:SwitchToFrame", { id: 0 });
+    await waitForPicker(".history[aria-pressed=true]");
+  }
+  // Dismissing the embedded picker should restore the page's focused input.
+  await read("document.querySelector('input').focus()");
+  await openHistoryOverlay();
+  await keys(escape).catch((error) => {
+    if (!error.message.includes("BrowsingContext")) throw error;
+  });
+  await switchTo(first);
+  await call("WebDriver:ReleaseActions");
+  await waitFor("restored focus after history", () =>
+    read(
+      "document.activeElement.id === 'seed' && !document.querySelector('[data-fuzzy-tab-search]')",
+    ),
+  );
+  await openHistoryOverlay();
   for (const char of "orchid") await keys(char);
   await waitForPicker('.row[aria-selected=true][aria-label*="Orchid Terrace"]');
-  await keys(enter);
-  await waitFor(
-    "history picker closing",
-    async () => !(await windows()).includes(historyPicker),
-  );
+  await keys(enter).catch((error) => {
+    if (!error.message.includes("BrowsingContext")) throw error;
+  });
+  await switchTo(first, false);
   await newTab("closed page");
   await waitFor(
     "original video",
@@ -253,32 +273,88 @@ async function smoke(call, origin) {
   );
   await closeAndReturn();
 
-  // More closed videos than visible rows sets up the resizing regression.
+  // Force the history section to span several pages of the virtual list.
+  const playlistSize = 30;
+  const videoCount = playlistSize + 1; // Also includes Orchid Terrace.
   await open("playlist/0", "tab");
-  for (let i = 1; i < 12; i++) await navigate(origin + "/playlist/" + i);
+  for (let i = 1; i < playlistSize; i++) {
+    await navigate(origin + "/playlist/" + i);
+    await waitFor("playlist title", () =>
+      read("document.title.startsWith('Terracotta')"),
+    );
+  }
   await closeAndReturn();
-  await toggle();
-  const settings = await newTab("history setting");
-  await waitForPicker(".history[aria-pressed=true]");
+  await openHistoryOverlay();
   const dialog = await waitForPicker("dialog");
   const bounds = () => call("WebDriver:GetElementRect", { id: dialog });
+  const rect = async (selector) =>
+    call("WebDriver:GetElementRect", { id: await waitForPicker(selector) });
   const initial = await bounds();
   for (const char of "youtube") await keys(char);
-  await delay(250); // Let any stray, debounced history reply arrive.
+  const heading = await rect(".history-group:not([hidden]) #history-heading");
+  const openTab = await rect(
+    '[aria-label="Open tabs"] .row[aria-selected=true][aria-setsize="1"][aria-label*="YouTube test tab"]',
+  );
+  const closedPage = await rect(
+    `.history-group .row[aria-posinset="1"][aria-setsize="${videoCount}"][aria-label*="History"]`,
+  );
+  assert.ok(openTab.y + openTab.height <= heading.y);
+  assert.ok(heading.y + heading.height <= closedPage.y);
+  await keys("\ue015"); // Down skips the divider and selects the first closed page.
   await waitForPicker(
-    '.row[aria-selected=true][aria-setsize="1"][aria-label*="YouTube test tab"]',
+    '.history-group .row[aria-selected=true][aria-posinset="1"]',
+  );
+  await waitForPicker('.keys [data-action="complete"]:not([hidden])');
+  await keys("\ue013");
+  await waitForPicker('[aria-label="Open tabs"] .row[aria-selected=true]');
+  await waitForPicker('.keys [data-action="complete"][hidden]');
+  // Scroll the combined list without changing the keyboard selection.
+  const list = await rect(".list");
+  await call("WebDriver:PerformActions", {
+    actions: [
+      {
+        type: "wheel",
+        id: "wheel",
+        actions: [
+          {
+            type: "scroll",
+            x: Math.floor(list.x + list.width / 2),
+            y: Math.floor(list.y + list.height / 2),
+            deltaX: 0,
+            deltaY: 2000,
+            duration: 100,
+          },
+        ],
+      },
+    ],
+  });
+  const lastRow = `.history-group .row[aria-posinset="${videoCount}"]`;
+  await waitFor("last history result in view", async () => {
+    const last = await rect(lastRow);
+    return last.y + last.height <= list.y + list.height;
+  });
+  assert.equal((await rect("#history-heading")).y, list.y);
+  await waitForPicker('[aria-label="Open tabs"] .row[aria-selected=true]');
+  await keys("\ue013");
+  await waitForPicker(lastRow + "[aria-selected=true]");
+  await keys("\ue015");
+  assert.equal(
+    (await rect('[aria-label="Open tabs"] .row[aria-selected=true]')).y,
+    list.y,
   );
   assert.deepEqual(await bounds(), initial);
   await keys("\ue009", "u");
   for (const char of "terracotta") await keys(char);
-  await waitForPicker('.row[aria-setsize="3"][aria-label*="History"]');
+  await waitForPicker(`.history-group .row[aria-setsize="${playlistSize}"]`);
   assert.deepEqual(await bounds(), initial);
   await keys("\ue009", "u");
   for (const char of "@history youtube") await keys(char);
-  await waitForPicker('.row[aria-setsize="12"][aria-label*="History"]');
+  await waitForPicker(`.history-group .row[aria-setsize="${videoCount}"]`);
   assert.deepEqual(await bounds(), initial);
   await keys("\ue013"); // Up wraps to the last result and scrolls the list.
-  await waitForPicker('.row[aria-selected=true][aria-posinset="12"]');
+  const last = await rect(lastRow + "[aria-selected=true]");
+  assert.equal((await rect("#history-heading")).y, list.y);
+  assert.ok(last.y + last.height <= list.y + list.height);
   assert.deepEqual(await bounds(), initial);
   await keys("\ue009", "u");
   for (const char of "you") await keys(char);
@@ -290,14 +366,14 @@ async function smoke(call, origin) {
   await waitForPicker("#suggestion:not([hidden])");
   await keys("\ue009", ",");
   await waitForPicker(".history[aria-pressed=false]");
+  await waitForPicker(".history-group[hidden]");
   await keys(escape).catch((error) => {
     if (!error.message.includes("BrowsingContext")) throw error;
   });
-  await waitFor(
-    "settings closing",
-    async () => !(await windows()).includes(settings),
-  );
   await switchTo(first);
+  await waitFor("embedded picker closing", () =>
+    read("!document.querySelector('[data-fuzzy-tab-search]')"),
+  );
   await call("WebDriver:ReleaseActions");
 
   await toggle();
@@ -328,7 +404,7 @@ const pages = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.setHeader("Content-Security-Policy", "default-src 'none'");
   const title = request.url.startsWith("/playlist/")
-    ? "Terracotta playlist - YouTube"
+    ? "Terracotta playlist " + request.url.split("/").at(-1) + " - YouTube"
     : request.url === "/watch?v=42"
       ? "Orchid Terrace - YouTube"
       : request.url === "/zanzibar"

@@ -8,9 +8,9 @@ When you open the picker, the extension asks your browser for open tabs. It uses
 
 The extension uses temporary access to the active page to display the picker. It does not search the contents of web pages. On pages where the browser blocks the picker, it opens a temporary extension tab instead.
 
-History suggestions are off by default. If you grant the optional history permission, the picker uses a temporary extension tab in regular windows. It searches history when you use `@history` or when no open tab or direct link matches. Both searches require at least two characters in All tabs.
+History suggestions are off by default. When you turn them on from a website, a temporary extension tab asks for permission. After setup, the picker opens over the current page in an isolated extension frame. In All tabs, it searches history after you enter at least two characters, even when open tabs match. Direct links, tab filters and site searches skip these suggestions. You can also type `@history` followed by at least two characters to search closed pages only.
 
-The picker uses page titles, URLs and last visit times to suggest pages. It also checks up to 250 recent pages for fuzzy matches. History results stay in the extension page. The extension never searches history in private windows and never edits or deletes your visits. Click **History on** or press **Ctrl + ,** to revoke access.
+The picker uses page titles, URLs and last visit times to suggest pages. It also checks up to 250 recent pages for fuzzy matches. The extension processes visits in its background process or temporary extension tab. Only the extension picker receives history results. The extension never searches history in private windows and never edits or deletes your visits. Click **History on** or press **Ctrl + ,** to revoke access.
 
 Site suggestions use a built-in list and the domain you type, independently of history.
 

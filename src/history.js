@@ -18,29 +18,32 @@ export function historyQuery(query, scope) {
  * @returns {LinkResult[]}
  */
 function rank(items, terms) {
+  // The native search and recent snapshot can contain different visits to
+  // the same page. Keep its newest matching visit, regardless of match score.
+  items.sort((a, b) => (b.lastVisitTime ?? 0) - (a.lastVisitTime ?? 0));
   const seen = new Set();
+  /** @type {LinkResult[]} */
   const matches = [];
   for (const item of items) {
     const url = item.url && webUrl(item.url);
     if (!url || seen.has(url)) continue;
-    seen.add(url);
     const match = matchPage(item.title, url, terms);
     if (!match) continue;
+    seen.add(url);
     matches.push({
-      ...match,
+      kind: "history",
+      titleMatches: match.titleMatches,
+      urlMatches: match.urlMatches,
       url,
       title: item.title || url,
       lastVisitTime: item.lastVisitTime ?? 0,
     });
   }
-  matches.sort(
-    (a, b) => b.score - a.score || b.lastVisitTime - a.lastVisitTime,
-  );
-  return matches.map(({ score, ...page }) => ({ kind: "history", ...page }));
+  return matches;
 }
 
-// Only constructed in the extension's own picker page. Never send the history
-// snapshot or matches to a content script in the website's process.
+// Runs in the background or the standalone extension page. Keep the raw
+// snapshot here and never send history to the host page's content script.
 export class HistorySearch {
   /** @type {Promise<chrome.history.HistoryItem[]> | undefined} */
   recent;
@@ -96,12 +99,14 @@ export class HistorySearch {
           this.history.search({
             text: request.text,
             startTime: 0,
-            maxResults: 100,
+            // Omitting maxResults would silently truncate matches to 100.
+            // Request the full range of the API's signed integer field.
+            maxResults: 0x7fffffff,
           }),
           this.recent,
         ]);
         if (revision !== this.revision) return;
-        matches = rank([...older, ...recent], request.terms);
+        matches = rank(older.concat(recent), request.terms);
       } catch {
         if (revision !== this.revision) return;
         this.pending = false;

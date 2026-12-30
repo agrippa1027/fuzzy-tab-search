@@ -17,6 +17,10 @@ export class Picker {
   position = 0;
   currentWindowId = -1;
   index = createIndex([], -1);
+  /** @type {string | undefined} */
+  directUrl;
+  /** @type {PickerResult[]} Ranked tabs and direct links, independent of history replies. */
+  primary = [];
   /** @type {PickerResult[]} */
   results = [];
   /** @type {LinkResult[]} */
@@ -36,16 +40,18 @@ export class Picker {
   }
 
   get wantsHistory() {
-    const first = this.results[0];
-    return (
-      !this.scope && (!first || ("kind" in first && first.kind === "history"))
-    );
+    return !this.scope && !this.directUrl;
+  }
+
+  get historyCount() {
+    return this.results.length - this.primary.length;
   }
 
   /** @param {chrome.tabs.Tab[]} tabs @param {number} windowId */
   refresh(tabs, windowId) {
     this.currentWindowId = windowId;
     this.index = createIndex(tabs, windowId);
+    this.primary = this.tabAndLinkMatches();
     this.update();
   }
 
@@ -62,32 +68,29 @@ export class Picker {
       : this.query || this.scope
         ? undefined
         : this.index.previousTabId;
-    this.results = this.matches();
+    // Keep the two rankings separate. Only selectable rows enter the keyboard loop.
+    this.results = this.primary;
+    if (this.wantsHistory && this.history.length) {
+      const closed = this.history.filter(
+        (row) => !this.index.byUrl.has(row.url),
+      );
+      this.results = this.primary.concat(closed);
+    }
     // Async history and live tab updates must not move the user's selection.
     const next = this.results.findIndex((result) => key(result) === id);
+    // Closing the last matching tab in the list should prefer another open tab.
+    const count =
+      typeof id === "number" && this.primary.length
+        ? this.primary.length
+        : this.results.length;
     this.position =
-      next < 0
-        ? Math.max(0, Math.min(this.position, this.results.length - 1))
-        : next;
-  }
-
-  /** @returns {PickerResult[]} */
-  matches() {
-    if (!this.historyOnly) {
-      const results = this.tabAndLinkMatches();
-      if (results.length || this.scope) return results;
-    }
-    // Never mix suggestions into the open-tab navigation loop. More matches
-    // are available on demand without adding a filter to the Tab cycle.
-    return this.history
-      .filter((row) => !this.index.byUrl.has(row.url))
-      .slice(0, this.historyOnly ? 12 : 3);
+      next < 0 ? Math.max(0, Math.min(this.position, count - 1)) : next;
   }
 
   /** @returns {PickerResult[]} */
   tabAndLinkMatches() {
-    const { query, scope, index } = this;
-    const url = !scope && webUrl(query, true);
+    if (this.historyOnly) return [];
+    const { query, scope, index, directUrl: url } = this;
     // Keep very long pasted links intact without fuzzy matching thousands of characters.
     const tabs = query.length <= 512 ? index.search(query, scope) : [];
     /** @type {PickerResult[]} */
@@ -128,8 +131,10 @@ export class Picker {
     this.query = query;
     this.scope = scope;
     this.pasted = pasted;
+    this.directUrl = scope ? undefined : webUrl(query, true);
     this.history = [];
-    this.results = this.matches();
+    this.primary = this.tabAndLinkMatches();
+    this.results = this.primary;
     this.position = 0;
   }
 

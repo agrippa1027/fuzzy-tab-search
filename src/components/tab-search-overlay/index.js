@@ -31,7 +31,7 @@ export class TabSearchOverlay {
   busy = false;
   total = 0;
   ready = false;
-  /** @type {HistorySearch | undefined} */
+  /** @type {HistorySearch | import("../../history-frame.js").FrameHistory | undefined} */
   history;
   /** @type {Site | undefined} */
   target;
@@ -47,10 +47,12 @@ export class TabSearchOverlay {
     return el;
   }
 
-  /** @param {() => void} onClose @param {typeof chrome} [extension] */
-  constructor(onClose, extension) {
+  /** @param {() => void} onClose @param {typeof chrome} [extension]
+   * @param {import("../../history-frame.js").FrameHistory} [frameHistory] */
+  constructor(onClose, extension, frameHistory) {
     this.onClose = onClose;
     this.extension = extension;
+    this.frameHistory = frameHistory;
     this.host.dataset.fuzzyTabSearch = "";
     this.root.adoptedStyleSheets = [sheet];
     this.root.append(document.importNode(template.body.children[0], true));
@@ -83,19 +85,18 @@ export class TabSearchOverlay {
       this.connection = connectPicker({
         onTabs: (tabs, windowId, incognito, setupQuery) => {
           this.total = tabs.length;
-          const wantedHistory = this.picker.wantsHistory;
           this.picker.refresh(tabs, windowId);
           if (!this.ready) {
             this.ready = true;
-            // Size once from open tabs. Typing, history replies and live tab
-            // updates change the scrollable list, never the dialog's bounds.
+            // Leave room for the History heading and keep the viewport
+            // height fixed as the scrollable list grows.
+            const minRows =
+              (this.extension || this.frameHistory) && !incognito ? 6 : 4;
             this.dialog.style.setProperty(
               "--rows",
-              String(Math.max(4, Math.min(this.total, 10))),
+              String(Math.max(minRows, Math.min(this.total, 10))),
             );
             if (!incognito) this.initHistory(setupQuery);
-          } else if (wantedHistory !== this.picker.wantsHistory) {
-            this.searchHistory();
           }
           this.render();
         },
@@ -197,6 +198,13 @@ export class TabSearchOverlay {
   /** @param {string} [setupQuery] */
   initHistory(setupQuery) {
     this.el("nav .history").hidden = false;
+    if (this.frameHistory) {
+      this.frameHistory.onDisabled = () => this.setHistory(false);
+      this.frameHistory.onDisableError = () =>
+        this.message("Could not change history access", true);
+      this.setHistory(true);
+      return;
+    }
     if (!this.extension) return;
     if (setupQuery !== undefined) {
       this.input.value = setupQuery;
@@ -236,14 +244,20 @@ export class TabSearchOverlay {
       String(this.help.hidden && !this.target),
     );
     this.history?.dispose();
-    this.history =
-      enabled && this.extension
-        ? new HistorySearch(this.extension.history, () => {
-            this.picker.setHistory([]);
-            this.searchHistory();
-            this.render();
-          })
-        : undefined;
+    this.history = undefined;
+    if (enabled) {
+      const removed = () => {
+        this.picker.setHistory([]);
+        this.searchHistory();
+        this.render();
+      };
+      if (this.frameHistory) {
+        this.frameHistory.onRemoved = removed;
+        this.history = this.frameHistory;
+      } else if (this.extension) {
+        this.history = new HistorySearch(this.extension.history, removed);
+      }
+    }
     this.el("nav .history").setAttribute("aria-pressed", String(enabled));
     this.el(".history .state").textContent = enabled ? "on" : "off";
     this.el("nav .history").title = enabled
@@ -259,6 +273,10 @@ export class TabSearchOverlay {
     if (this.busy || this.el("nav .history").hidden || !this.connection) return;
     this.busy = true;
     try {
+      if (this.frameHistory && this.history) {
+        this.frameHistory.port.postMessage({ type: "disable" });
+        return;
+      }
       if (!this.extension) {
         await this.connection.setupHistory(this.input.value);
         this.close();
@@ -400,7 +418,7 @@ export class TabSearchOverlay {
 
   render() {
     if (this.target) return;
-    const { results, scope } = this.picker;
+    const { results, scope, primary, historyCount } = this.picker;
     if (this.setup.hidden) {
       const prompt = scope
         ? "Search tabs"
@@ -410,12 +428,17 @@ export class TabSearchOverlay {
       this.input.placeholder = prompt + "…";
       this.input.setAttribute("aria-label", prompt);
     }
-    this.el(".count strong").textContent = String(results.length);
-    this.el(".count span").textContent = results.some((row) => "kind" in row)
-      ? results.length === 1
-        ? " result"
-        : " results"
-      : " / " + this.total;
+    const count = this.el(".count strong");
+    const detail = this.el(".count span");
+    count.textContent = String(primary.length || historyCount);
+    if (historyCount && primary.length) {
+      const tabs = primary.length === 1 ? "tab" : "tabs";
+      detail.textContent = ` ${tabs} · ${historyCount} from history`;
+    } else if (results.some((row) => "kind" in row)) {
+      detail.textContent = results.length === 1 ? " result" : " results";
+    } else {
+      detail.textContent = " / " + this.total;
+    }
     this.el("footer [data-action=help] kbd").textContent = this.input.value
       ? "Ctrl /"
       : "?";

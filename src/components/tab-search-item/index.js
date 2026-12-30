@@ -109,8 +109,7 @@ export function tabRow(result, currentWindowId) {
       age.textContent = elapsed(tab.lastAccessed);
     }
   } else if (result.kind === "history") {
-    flag("history", "History");
-    flags.append("History");
+    labels.push("History");
     age.textContent = elapsed(result.lastVisitTime);
   } else {
     flag("link", "Open link");

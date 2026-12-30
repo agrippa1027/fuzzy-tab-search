@@ -3,16 +3,20 @@ import { PICKER_PORT, RUN, TOGGLE } from "./message-types.js";
 const { runtime } = typeof browser !== "undefined" ? browser : chrome;
 
 /**
- * A synchronous acknowledgement lets the background distinguish a loaded
- * picker from a tab that still needs its first injection.
- * @param {() => boolean | void} callback Return false if the document cannot host a picker.
+ * Acknowledge an embedded picker once its extension frame is ready.
+ * @param {(token?: string) => boolean | void | Promise<boolean>} callback
  */
 export function onToggle(callback) {
   /** @type {Parameters<typeof runtime.onMessage.addListener>[0]} */
   const listener = (message, sender, respond) => {
     if (sender.id !== runtime.id || message?.type !== TOGGLE) return;
     try {
-      respond(callback() !== false);
+      const result = callback(message.token);
+      if (result instanceof Promise) {
+        result.then(respond, () => respond(false));
+        return true;
+      }
+      respond(result !== false);
     } catch (error) {
       console.error("Could not mount Fuzzy Tab Search", error);
       respond(false);

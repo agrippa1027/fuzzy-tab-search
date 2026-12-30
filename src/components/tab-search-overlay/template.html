@@ -46,9 +46,9 @@
   <section class="setup" hidden aria-labelledby="setup-title">
     <h2 id="setup-title">Include browsing history?</h2>
     <p>
-      See up to three visited pages when no tab matches, or type
-      <kbd>@history</kbd> to search closed pages. Searches stay on your device
-      in a temporary extension tab.
+      See matching pages below your open tabs, newest visit first. Type
+      <kbd>@history</kbd> to search closed pages only. Searches stay on your
+      device.
     </p>
     <button data-action="history"><kbd>Enter</kbd> Enable history</button>
     <button data-action="dismiss"><kbd>Esc</kbd> Skip</button>
@@ -79,6 +79,17 @@
   <div class="body">
     <div class="list" role="listbox" id="results" aria-label="Search results">
       <div class="rows"></div>
+      <div
+        class="history-group"
+        role="group"
+        aria-labelledby="history-heading"
+        hidden
+      >
+        <div id="history-heading">
+          <span data-icon="history"></span> History
+        </div>
+        <div class="rows"></div>
+      </div>
     </div>
     <div class="empty" role="status">
       <strong>Reading tabs…</strong>

@@ -42,13 +42,13 @@ Combine the visible filters with any of these terms, such as `@here @pinned docs
 
 In **All tabs**, paste a web address and press **Enter**. The picker switches to an exact open tab or opens the link in a new tab in the same window. HTTP and HTTPS links work, including long URLs with query strings. A bare domain such as `example.org` uses HTTPS. If you type a dotted name that also matches a tab title, select **Open link** to visit the address.
 
-To find pages you’ve closed, click **History off** or press **Ctrl + ,** and allow history access. The browser remembers your choice. With history on, the picker uses a temporary extension tab so websites never receive history results. Use the same control to turn it off.
+To find pages you’ve closed, click **History off** or press **Ctrl + ,**. Confirm access in the temporary setup tab. The browser remembers your choice. After setup the picker opens over your current page, with history in an isolated extension frame. Pages that block the picker still use a temporary tab. Use the same control to turn history off.
 
-Type part of a closed YouTube video’s title. If you’ve entered at least two characters and no open tab or direct link matches, the picker suggests up to three **History** results. Select one with **↑ / ↓** and press **Enter** to reopen it. To edit the destination first, press **→** at the end of the query to fill in its URL. **Ctrl Y** copies the selected URL.
+Type `youtube` in **All tabs**. Matching open tabs appear first. Once you’ve entered at least two characters, scroll through all matching closed pages in the **History** section below them, newest visit first. Use **↑ / ↓** or **PgUp / PgDn** to move between results and **Enter** to switch tabs or reopen a page. Press **→** at the end of the query to edit the selected history URL first. **Ctrl Y** copies the selected URL.
 
-If you have YouTube open, `youtube` shows your open tabs. Type `@history youtube` to search closed pages instead. This shows up to 12 results in the same scrollable list. The picker keeps its height as you type.
+Type `@history youtube` to see the same history matches without the open tabs. The picker keeps its height as you type.
 
-History searches include older visits by title and URL, plus fuzzy matching on the 250 most recent pages. The picker skips URLs that are already open. Private windows, tab filters and site search never look up history.
+History searches include older visits by title and URL, plus fuzzy matching on the 250 most recent pages. The picker skips URLs that are already open. Private windows, direct links, tab filters and site search never look up history.
 
 ## Search a site
 
@@ -107,7 +107,8 @@ The extension uses `tabs` to read and manage open tabs. The toolbar button or ke
 - `src/background.js` targets stable tab IDs and subscribes to tab changes while the picker is open.
 - `src/messages.js` handles the connection and action responses. `src/index.js` mounts the same UI in the page or in a fallback extension tab.
 - `src/search.js` indexes each tab snapshot once. `src/navigation.js` keeps the selected tab stable as other tabs move or close.
-- `src/history.js` queries browser history in the extension page and ranks matches with the tab matcher. It discards stale replies as the query changes.
+- `src/history.js` filters visits with the tab matcher, keeps the newest matching visit per URL and discards stale replies as the query changes.
+- `src/history-frame.js` mounts an extension frame on regular pages. The background checks the invoking tab and a one-use token before sending matched visits to the frame.
 - `src/sites.js` validates web links, matches site prefixes against the built-in list and builds search URLs.
 - `src/components/` renders a native modal dialog in a single closed shadow root. The list keeps only nearby rows and the active option mounted.
 - `src/manifest.json` is the Firefox source. Webpack generates a separate Chrome service worker manifest. Both builds have zero runtime package dependencies.

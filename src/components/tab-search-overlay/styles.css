@@ -258,6 +258,29 @@ kbd {
 .rows {
   position: relative;
 }
+#history-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--row-height);
+  padding: 0 var(--pad) 0 calc(var(--pad) - 6px);
+  background: var(--base);
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: bold;
+}
+#history-heading [data-icon] {
+  display: flex;
+}
+#history-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #434343;
+}
 .row {
   position: absolute;
   display: grid;

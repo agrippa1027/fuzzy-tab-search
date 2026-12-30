@@ -42,6 +42,7 @@ try {
     pack(browser, cwd, [
       "manifest.json",
       "picker.html",
+      "frame.html",
       "content-script.js",
       "background.js",
       ...Object.values(manifest.icons),

@@ -64,7 +64,7 @@ test("search includes older visits and fuzzy recent titles, dedupes URLs and ski
   assert.equal(history.pending, false);
   assert.deepEqual(calls, [
     { text: "", startTime: 0, maxResults: 250 },
-    { text: "orchid", startTime: 0, maxResults: 100 },
+    { text: "orchid", startTime: 0, maxResults: 0x7fffffff },
   ]);
   assert.deepEqual(
     updates[0].map((row) => row.url),
@@ -84,6 +84,40 @@ test("search includes older visits and fuzzy recent titles, dedupes URLs and ski
   t.mock.timers.tick(100);
   await flush();
   assert.deepEqual(updates[2], []);
+});
+
+test("newest matching visits come first even when older titles match better", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const exact = {
+    ...video,
+    title: "Orchid",
+    url: "https://example.org/exact",
+    lastVisitTime: 10,
+  };
+  const recent = { ...video, title: "The orchid guide", lastVisitTime: 300 };
+  const fuzzy = {
+    ...video,
+    title: "Orchard ideas",
+    url: "https://example.org/fuzzy",
+    lastVisitTime: 400,
+  };
+  const history = new HistorySearch({
+    async search({ text }) {
+      return text ? [exact, video] : [recent, fuzzy];
+    },
+  });
+  let rows;
+  history.request("orchid", "", (matches) => (rows = matches), assert.fail);
+  t.mock.timers.tick(100);
+  await flush();
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    [fuzzy.title, recent.title, exact.title],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.lastVisitTime),
+    [400, 300, 10],
+  );
 });
 
 test("ignore late replies after a new query, entering a filter or dismissing the picker", async (t) => {
@@ -139,7 +173,7 @@ test("read failures do not poison the next history search", async (t) => {
   assert.equal(result[0].url, video.url);
 });
 
-test("open tabs and direct links suppress automatic history, including late replies", () => {
+test("history arrives below all matching tabs without moving the selection", () => {
   const picker = new Picker();
   const tabs = [
     { id: 1, title: "YouTube", url: "https://www.youtube.com/" },
@@ -153,50 +187,118 @@ test("open tabs and direct links suppress automatic history, including late repl
   };
   picker.refresh(tabs, 1);
   picker.search("youtube");
-  assert.equal(picker.wantsHistory, false);
+  assert.equal(picker.wantsHistory, true);
   picker.move(1);
-  picker.setHistory([history]);
+  picker.setHistory([{ ...history, url: tabs[0].url }, history]);
   assert.equal(picker.selected.tab.id, 2);
-  assert.equal(picker.results.length, 2);
+  assert.deepEqual(
+    picker.primary.map((row) => row.tab),
+    tabs,
+  );
+  assert.equal(picker.historyCount, 1);
+  assert.deepEqual(picker.results, [...picker.primary, history]);
+  picker.move(1);
+  assert.equal(picker.selected, history);
   picker.move(1);
   assert.equal(picker.selected.tab.id, 1);
-  picker.refresh([], 1);
-  assert.equal(picker.wantsHistory, true);
-  assert.equal(picker.selected.url, video.url);
-  picker.refresh(tabs, 1);
-  assert.ok(picker.results.every((row) => row.tab));
-  picker.search("https://example.org/watch");
-  assert.equal(picker.wantsHistory, false);
-  picker.setHistory([history]);
+  picker.move(-1);
+  assert.equal(picker.selected, history);
+  picker.move(-1);
+  assert.equal(picker.selected.tab.id, 2);
+  picker.refresh([tabs[0]], 1);
+  assert.equal(picker.selected.tab.id, 1);
+  picker.setHistory([]);
+  assert.equal(picker.historyCount, 0);
   assert.equal(picker.results.length, 1);
-  assert.equal(picker.selected.kind, "link");
 });
 
-test("show three closed pages automatically, or search more with @history even when a tab matches", () => {
+test("live tab changes recheck open URLs and keep the selected history page", () => {
   const picker = new Picker();
-  const items = Array.from({ length: 30 }, (_, i) => ({
+  const items = Array.from({ length: 5 }, (_, i) => ({
     kind: "history",
     ...video,
     url: video.url + i,
-    titleMatches: [],
-    urlMatches: [],
   }));
-  picker.refresh([{ id: 1, title: "New title", url: items[0].url }], 1);
-  picker.search("orchid");
+  const tab = { id: 1, title: "YouTube", url: items[0].url };
+  picker.refresh([tab], 1);
+  picker.search("youtube");
   picker.setHistory(items);
-  assert.deepEqual(picker.results, items.slice(1, 4));
+  assert.deepEqual(picker.results.slice(1), items.slice(1));
+  picker.move(1);
+  picker.refresh([], 1);
+  assert.deepEqual(picker.results, items);
+  assert.equal(picker.selected, items[1]);
+  picker.refresh([tab, { ...tab, id: 2, url: items[2].url }], 1);
+  assert.deepEqual(picker.results.slice(2), [items[1], items[3], items[4]]);
+  assert.equal(picker.selected, items[1]);
+  picker.search("tube");
+  assert.equal(picker.historyCount, 0);
+  assert.equal(picker.selected.tab.id, 1);
+});
+
+test("direct links suppress history even when they match open tabs", () => {
+  const picker = new Picker();
+  const history = { kind: "history", ...video };
+  picker.refresh([{ id: 1, title: "YouTube", url: video.url }], 1);
+  picker.search(video.url);
+  assert.equal(picker.wantsHistory, false);
+  picker.setHistory([history]);
+  assert.equal(picker.results.length, 1);
+  assert.equal(picker.selected.tab.id, 1);
+  picker.search("https://example.org/watch");
+  assert.equal(picker.wantsHistory, false);
+  picker.setHistory([history]);
+  assert.equal(picker.historyCount, 0);
+  assert.equal(picker.selected.kind, "link");
+});
+
+test("all matching closed pages are reachable below open tabs and in @history", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const picker = new Picker();
+  const items = Array.from({ length: 501 }, (_, i) => ({
+    ...video,
+    url: video.url + String(i).padStart(3, "0"),
+    lastVisitTime: 501 - i,
+  }));
+  const history = new HistorySearch({
+    async search({ maxResults = 100 }) {
+      return items.slice(0, maxResults);
+    },
+  });
+  async function search(query) {
+    picker.search(query);
+    history.request(
+      picker.historyText,
+      "",
+      (rows) => picker.setHistory(rows),
+      assert.fail,
+    );
+    t.mock.timers.tick(100);
+    await flush();
+  }
   picker.refresh([{ id: 1, title: "YouTube", url: items[0].url }], 1);
-  picker.search("  @History  youtube");
+  await search("youtube");
+  assert.equal(picker.selected.tab.id, 1);
+  assert.equal(picker.historyCount, 500);
+  const closed = picker.results.slice(1);
+  assert.deepEqual(
+    closed.map((row) => row.url),
+    items.slice(1).map((item) => item.url),
+  );
+  picker.move(-1);
+  assert.equal(picker.selected.url, items.at(-1).url);
+  picker.move(1);
+  assert.equal(picker.selected.tab.id, 1);
+  await search("  @History  youtube");
   assert.equal(picker.historyText, "youtube");
   assert.equal(picker.wantsHistory, true);
-  picker.setHistory(items);
-  assert.deepEqual(picker.results, items.slice(1, 13));
+  assert.deepEqual(picker.results, closed);
   picker.move(1);
   picker.refresh([], 1);
   assert.equal(picker.selected.url, items[2].url);
   picker.search("youtube", "@here");
   assert.equal(picker.wantsHistory, false);
-  picker.setHistory(items);
+  picker.setHistory(closed);
   assert.equal(picker.results.length, 0);
   picker.search('"@history"', "");
   assert.equal(picker.historyOnly, false);

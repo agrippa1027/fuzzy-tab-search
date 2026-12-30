@@ -24,6 +24,7 @@ function extensionAssets(target) {
         delete manifest.browser_specific_settings;
       }
       emit("manifest.json", JSON.stringify(manifest, null, 2));
+      emit("frame.html", read("picker.html"));
       for (const name of ["picker.html", ...Object.values(manifest.icons)]) {
         emit(name, read(name));
       }
