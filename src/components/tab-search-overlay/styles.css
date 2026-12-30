@@ -179,6 +179,7 @@ footer,
   width: 15px;
   height: 15px;
 }
+dialog:not(.help-open) [data-action="options"],
 dialog:not(.site-mode) .submit,
 .site-mode :is(nav, .count, .keys, .preview),
 .site-mode:not(.help-open) .body {
@@ -375,13 +376,15 @@ footer {
   font-size: 13px;
   padding: 0 var(--pad);
   gap: 20px;
-  height: 44px;
+  min-height: 44px;
+  flex-wrap: wrap;
 }
 footer button {
   padding: 6px 0;
 }
 .keys {
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 .notice {
   flex: 1;
@@ -422,7 +425,7 @@ footer button {
 }
 .help {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 24px;
   font-size: 14px;
   gap: 24px;
@@ -434,7 +437,7 @@ h2 {
 }
 dl {
   display: grid;
-  grid-template-columns: max-content auto;
+  grid-template-columns: fit-content(50%) 1fr;
   gap: 10px 20px;
   margin: 0;
 }

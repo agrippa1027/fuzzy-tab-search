@@ -220,6 +220,7 @@ async function runAction(action, tabId, incognito) {
  */
 async function handleAction(message, source) {
   const { action, host, query } = message;
+  if (action === "options") return runtime.openOptionsPage();
   if (action === "setup-history") {
     if (
       source.incognito ||
@@ -315,6 +316,12 @@ runtime.onConnect.addListener((port) => {
     return;
   }
 
+  // Read once alongside the initial tab query, including in history frames.
+  /** @type {Promise<unknown> | undefined} */
+  let preferences = api.storage.local.get("shortcuts").then(
+    ({ shortcuts }) => shortcuts,
+    () => undefined,
+  );
   let closed = false;
   let reading = false;
   let changed = false;
@@ -325,9 +332,10 @@ runtime.onConnect.addListener((port) => {
     timer = undefined;
     reading = true;
     changed = false;
-    let all;
+    let all, shortcuts;
     try {
-      all = await tabs.query({});
+      [all, shortcuts] = await Promise.all([tabs.query({}), preferences]);
+      preferences = undefined;
     } catch {
       if (!closed)
         port.postMessage({ error: "Cannot read open tabs. Reopen to retry." });
@@ -338,7 +346,7 @@ runtime.onConnect.addListener((port) => {
     }
     if (closed) return;
     const current = all.find((tab) => tab.id === sourceId);
-    if (current) port.postMessage(snapshot(all, current));
+    if (current) port.postMessage({ ...snapshot(all, current), shortcuts });
   }
 
   // Collapse bursts into one read and at most one follow-up while it runs.

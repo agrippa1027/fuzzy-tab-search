@@ -195,6 +195,37 @@ async function smoke(call, origin) {
     await waitFor("focus after closing tab", focused);
   }
 
+  async function openOptions() {
+    await toggle();
+    await waitForPicker(".row");
+    await keys("\ue009", "/");
+    await waitForPicker(".help-open");
+    await keys(enter);
+    await newTab("shortcut settings");
+    await waitFor("shortcut editor", () =>
+      read("!!document.querySelector('button#history') && document.hasFocus()"),
+    );
+  }
+  async function saveOptions() {
+    await read("document.querySelector('#save').click()");
+    await waitFor("saved shortcuts", () =>
+      read("document.querySelector('#status').textContent.includes('Saved')"),
+    );
+    await closeAndReturn();
+  }
+  // Check duplicate rejection and use the new binding on the page, the
+  // standalone setup tab and the embedded history picker.
+  await openOptions();
+  await read("document.querySelector('button#history').click()");
+  await keys("\ue009", "u");
+  assert.ok(await read("document.querySelector('#save').disabled"));
+  assert.ok(
+    await read("document.querySelector('#clear').ariaInvalid === 'true'"),
+  );
+  await read("document.querySelector('button#history').click()");
+  await keys("\ue009", "j");
+  await saveOptions();
+
   // Visit a local video stand-in via a direct link, then close its tab.
   const video = origin + "/watch?v=42";
   await toggle();
@@ -210,9 +241,11 @@ async function smoke(call, origin) {
   await toggle();
   await waitFor("tabs-only picker", () => read(mounted));
   for (const char of "orchid") await keys(char);
-  await keys("\ue009", ",");
+  await waitForPicker('nav .history[title*="Ctrl J"]');
+  await keys("\ue009", "j");
   const setup = await newTab("history setup");
   await waitForPicker(".setup:not([hidden])");
+  await waitForPicker('nav .history[title*="Ctrl J"]');
   await keys(enter);
   await waitForPicker(
     '.row[aria-selected=true][aria-label*="Orchid Terrace"][aria-label*="History"]',
@@ -364,7 +397,8 @@ async function smoke(call, origin) {
   await waitForPicker(".site-mode");
   await keys(escape);
   await waitForPicker("#suggestion:not([hidden])");
-  await keys("\ue009", ",");
+  await waitForPicker('nav .history[title*="Ctrl J"]');
+  await keys("\ue009", "j");
   await waitForPicker(".history[aria-pressed=false]");
   await waitForPicker(".history-group[hidden]");
   await keys(escape).catch((error) => {
@@ -376,7 +410,16 @@ async function smoke(call, origin) {
   );
   await call("WebDriver:ReleaseActions");
 
+  await openOptions();
+  assert.equal(
+    await read("document.querySelector('button#history').textContent"),
+    "Ctrl J",
+  );
+  await read("document.querySelector('#reset').click()");
+  await saveOptions();
+
   await toggle();
+  await waitForPicker('nav .history[title*="Ctrl ,"]');
   await waitFor("site picker focus", () => read(mounted));
   for (const char of "you") await keys(char);
   await keys(tab);

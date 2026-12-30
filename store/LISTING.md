@@ -18,7 +18,7 @@ Remember only a few letters? Type them in order. Search titles and URLs together
 - With no site suggestion, press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
 - Type @dupes to find copies of the same URL. Choose which one to keep and close the others individually.
 - Pin with Ctrl S, mute with Ctrl M, copy the selected URL with Ctrl Y or close the selected tab with Ctrl X.
-- Press ? in an empty search to see the full list of shortcuts.
+- Press ? in an empty search to see the shortcuts. Choose Edit shortcuts to customize them.
 
 The picker opens over your current page. A temporary extension tab handles history setup and pages that block the picker. On a Mac, the keyboard shortcut uses Control (⌃).
 
@@ -43,6 +43,7 @@ Use a keyboard-driven picker to find and open tabs, visited pages, links and sit
 - **tabs** lets the picker search the titles and URLs of open tabs across windows and identify duplicates. The picker also uses tab state and recency to filter and sort results.
 - **activeTab** provides temporary access to the active page when the user invokes the keyboard shortcut or toolbar button.
 - **scripting** loads the bundled picker in that page on demand. No persistent host permissions are requested.
+- **storage** remembers your custom picker shortcuts in this browser profile.
 - **history** is optional. It lets the picker suggest previously visited web pages by title and URL in regular windows. Users can turn this off at any time.
 
 ## Data handling

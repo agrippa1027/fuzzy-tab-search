@@ -25,7 +25,12 @@ function extensionAssets(target) {
       }
       emit("manifest.json", JSON.stringify(manifest, null, 2));
       emit("frame.html", read("picker.html"));
-      for (const name of ["picker.html", ...Object.values(manifest.icons)]) {
+      for (const name of [
+        "picker.html",
+        "options.html",
+        "options.css",
+        ...Object.values(manifest.icons),
+      ]) {
         emit(name, read(name));
       }
     });
@@ -38,6 +43,7 @@ export default ["firefox", "chrome"].map((target) => ({
   entry: {
     "content-script": "./src/index.js",
     background: "./src/background.js",
+    options: "./src/options.js",
   },
   devtool: false,
   module: {

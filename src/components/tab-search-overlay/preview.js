@@ -30,8 +30,9 @@ export class Preview {
     ];
   }
 
-  /** @param {import("../../navigation.js").Picker} picker */
-  update({ selected, position, currentWindowId }) {
+  /** @param {import("../../navigation.js").Picker} picker
+   * @param {import("../../keyboard.js").Shortcuts} keys */
+  update({ selected, position, currentWindowId }, keys) {
     const link = !!selected && "kind" in selected;
     this.strip.classList.toggle("empty-selection", !selected);
     if (this.pin.hidden !== link) {
@@ -61,10 +62,14 @@ export class Preview {
     setToggle(
       this.pin,
       tab.pinned,
-      (tab.pinned ? "Unpin" : "Pin") + " tab (Ctrl S)",
+      (tab.pinned ? "Unpin" : "Pin") + ` tab (${keys.pin})`,
     );
     if (
-      setToggle(this.mute, muted, (muted ? "Unmute" : "Mute") + " tab (Ctrl M)")
+      setToggle(
+        this.mute,
+        muted,
+        (muted ? "Unmute" : "Mute") + ` tab (${keys.mute})`,
+      )
     ) {
       this.mute.replaceChildren(icon(muted ? "muted" : "speaker"));
     }

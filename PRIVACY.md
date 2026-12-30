@@ -10,11 +10,13 @@ The extension uses temporary access to the active page to display the picker. It
 
 History suggestions are off by default. When you turn them on from a website, a temporary extension tab asks for permission. After setup, the picker opens over the current page in an isolated extension frame. In All tabs, it searches history after you enter at least two characters, even when open tabs match. Direct links, tab filters and site searches skip these suggestions. You can also type `@history` followed by at least two characters to search closed pages only.
 
-The picker uses page titles, URLs and last visit times to suggest pages. It also checks up to 250 recent pages for fuzzy matches. The extension processes visits in its background process or temporary extension tab. Only the extension picker receives history results. The extension never searches history in private windows and never edits or deletes your visits. Click **History on** or press **Ctrl + ,** to revoke access.
+The picker uses page titles, URLs and last visit times to suggest pages. It also checks up to 250 recent pages for fuzzy matches. The extension processes visits in its background process or temporary extension tab. Only the extension picker receives history results. The extension never searches history in private windows and never edits or deletes your visits. Click **History on** or use the history shortcut (default **Ctrl + ,**) to revoke access.
 
 Site suggestions use a built-in list and the domain you type, independently of history.
 
 ## What happens to that information
+
+The extension uses local browser storage to remember the picker shortcuts you change. These preferences stay in this browser profile. Saving **Reset all** removes them. The browser manages the shortcut that opens the picker.
 
 The extension keeps its working list, suggestions and search text in memory while the picker is open. When you enable history from a web page, the extension holds your current query in memory for up to 15 seconds to pass it to the temporary picker. It does not save its own history, send data to the developer, sell data, or use analytics or advertising.
 

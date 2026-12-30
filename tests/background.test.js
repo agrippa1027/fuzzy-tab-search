@@ -106,6 +106,7 @@ async function setup() {
     tabs,
     permissions: { contains: async () => false, onRemoved: event() },
     commands: { onCommand: event() },
+    storage: { local: { get: async () => ({}) } },
     action: { onClicked: event() },
     scripting: {
       async executeScript() {
@@ -129,8 +130,8 @@ async function setup() {
   const connect = () =>
     connectPicker({
       onError: assert.fail,
-      onTabs: (tabs, windowId, incognito, setupQuery) =>
-        updates.push({ tabs, windowId, incognito, setupQuery }),
+      onTabs: (tabs, windowId, incognito, setupQuery, shortcuts) =>
+        updates.push({ tabs, windowId, incognito, setupQuery, shortcuts }),
     });
   return { api, sender, calls, open, updates, connect, onToggle };
 }
@@ -501,4 +502,40 @@ test("failed setup immediately discards its pending query", async () => {
   await flush();
   assert.equal(updates.at(-1).setupQuery, undefined);
   picker.disconnect();
+});
+
+test("picker loads shortcuts once per connection and can open the editor", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { api, connect, updates, open } = await setup();
+  let reads = 0;
+  api.storage.local.get = async (key) => {
+    assert.equal(key, "shortcuts");
+    reads++;
+    return { shortcuts: { next: "Ctrl J" } };
+  };
+  let opened = false;
+  api.runtime.openOptionsPage = async () => {
+    opened = true;
+  };
+  const picker = connect();
+  await flush();
+  assert.deepEqual(updates[0].shortcuts, { next: "Ctrl J" });
+  await picker.options();
+  assert.ok(opened);
+  api.tabs.onUpdated.emit(7, { title: "Changed" }, open[0]);
+  t.mock.timers.tick(50);
+  await flush();
+  assert.equal(updates.length, 2);
+  assert.equal(updates[1].shortcuts, undefined);
+  assert.equal(reads, 1);
+  picker.disconnect();
+
+  api.storage.local.get = async () => {
+    throw Error("Unavailable");
+  };
+  const fallback = connect();
+  await flush();
+  assert.equal(updates.length, 3);
+  assert.equal(updates[2].shortcuts, undefined);
+  fallback.disconnect();
 });

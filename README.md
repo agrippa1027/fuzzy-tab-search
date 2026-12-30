@@ -60,6 +60,12 @@ For another site, type a full domain such as `example.org`. The **via Google** l
 
 ## Keys
 
+Press **?** with an empty search and choose **Edit shortcuts** (Enter by default). You can also open the extension’s options from your browser. Select a shortcut, press the new keys, then choose **Save changes**. To swap two shortcuts, change both before saving. Use **Reset** for one action or **Reset all** for the whole picker.
+
+Choose **Change in browser** to change the shortcut that opens the picker. Your browser manages that shortcut separately. Picker shortcuts are saved on this device and take effect the next time you open the picker.
+
+### Default shortcuts
+
 | Key                               | Action                                                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | ↑ / ↓ or Ctrl P / Ctrl N          | Move through results                                                                                                |
@@ -76,7 +82,7 @@ For another site, type a full domain such as `example.org`. The **via Google** l
 | ? with an empty search, or Ctrl / | Show shortcuts and search examples                                                                                  |
 | Esc                               | Return from help or site search, or dismiss the picker. Backspace in an empty site search also goes back              |
 
-The Ctrl shortcuts use the Control key on macOS. You can also open the picker from the toolbar. To change the browser shortcut, use **Manage Extension Shortcuts** in Firefox's Add-ons Manager or `chrome://extensions/shortcuts` in Chrome.
+On macOS, Ctrl means Control (⌃) and Meta means Command (⌘). You can always use ↑ and ↓ to move, Esc to go back, and ? with an empty search to open help. The toolbar button also opens the picker.
 
 ## Builds and checks
 
@@ -93,7 +99,7 @@ pnpm run build
 ### Development checks
 
 - `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
-- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests the browser shortcut, focus restoration, switching between windows, restricted pages, opening links, history autocomplete, filter cycling and YouTube search. It grants the optional permission in the test profile and blocks outbound HTTPS locally.
+- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests the browser shortcut, editing and resetting picker shortcuts, focus restoration, switching between windows, restricted pages, opening links, history autocomplete, filter cycling and YouTube search. It grants the optional permission in the test profile and blocks outbound HTTPS locally.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
 
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.

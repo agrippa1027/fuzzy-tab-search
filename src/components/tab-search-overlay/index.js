@@ -1,5 +1,5 @@
 import { HistorySearch } from "../../history.js";
-import { shortcut } from "../../keyboard.js";
+import { defaults, keyMap, readShortcuts, shortcut } from "../../keyboard.js";
 import { connectPicker } from "../../messages.js";
 import { Picker } from "../../navigation.js";
 import { suggestSite } from "../../sites.js";
@@ -23,6 +23,7 @@ const emptyMessages = new Map([
 
 export class TabSearchOverlay extends Modal {
   picker = new Picker();
+  keys = defaults;
   busy = false;
   total = 0;
   ready = false;
@@ -88,11 +89,12 @@ export class TabSearchOverlay extends Modal {
       this.show();
       this.input.focus({ preventScroll: true });
       this.connection = connectPicker({
-        onTabs: (tabs, windowId, incognito, setupQuery) => {
+        onTabs: (tabs, windowId, incognito, setupQuery, shortcuts) => {
           this.total = tabs.length;
           this.picker.refresh(tabs, windowId);
           if (!this.ready) {
             this.ready = true;
+            this.applyShortcuts(readShortcuts(shortcuts));
             // Leave room for the History heading and keep the viewport
             // height fixed as the scrollable list grows.
             const minRows =
@@ -116,6 +118,22 @@ export class TabSearchOverlay extends Modal {
     }
 
     this.bindEvents(signal);
+  }
+
+  /** @param {import("../../keyboard.js").Shortcuts} keys */
+  applyShortcuts(keys) {
+    this.keys = keys;
+    if (keys !== defaults) this.controls = keyMap(keys);
+    for (const label of this.dialog.querySelectorAll("[data-key]")) {
+      const action = /** @type {keyof typeof keys} */ (
+        label.getAttribute("data-key")
+      );
+      label.textContent = keys[action];
+    }
+    this.el(".cycle").title = `Cycle filters (${keys.forward} or ${keys.back})`;
+    this.historyButton.title = `Include browsing history (${keys.history})`;
+    this.el(".preview [data-action=copy]").title = `Copy URL (${keys.copy})`;
+    this.el(".preview [data-action=close]").title = `Close tab (${keys.close})`;
   }
 
   /** @param {AbortSignal} signal */
@@ -161,7 +179,21 @@ export class TabSearchOverlay extends Modal {
       (event) => {
         if (!event.isTrusted || document.activeElement !== this.host) return;
         event.stopImmediatePropagation();
-        const action = shortcut(event, this.input, !!this.target);
+        const action = shortcut(
+          event,
+          this.input,
+          !!this.target,
+          this.controls,
+        );
+        // Keep focus in the search field if Tab was reassigned.
+        if (
+          event.key === "Tab" &&
+          !event.isComposing &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        )
+          event.preventDefault();
         if (!action || (action === "complete" && !this.completionUrl)) return;
         event.preventDefault();
         if (
@@ -194,8 +226,7 @@ export class TabSearchOverlay extends Modal {
       this.setup.hidden = false;
       this.input.readOnly = true;
       this.input.ariaExpanded = "false";
-      this.input.ariaLabel =
-        "Press Enter to enable browsing history or Escape to skip";
+      this.input.ariaLabel = `Press ${this.keys.activate} to enable browsing history or Escape to skip`;
     }
     this.render();
     const { permissions } = this.extension;
@@ -241,8 +272,8 @@ export class TabSearchOverlay extends Modal {
     this.historyButton.ariaPressed = String(enabled);
     this.el(".history .state").textContent = enabled ? "on" : "off";
     this.historyButton.title = enabled
-      ? "Type @history to search closed pages. Turn off history with Ctrl + comma."
-      : "Include browsing history (Ctrl ,)";
+      ? `Type @history to search closed pages. Turn off history with ${this.keys.history}.`
+      : `Include browsing history (${this.keys.history})`;
     if (!enabled) this.picker.setHistory([]);
     this.searchHistory();
     this.render();
@@ -380,7 +411,7 @@ export class TabSearchOverlay extends Modal {
       this.input.ariaLabel =
         "Search " + site.name + (site.viaGoogle ? " via Google" : "");
       this.input.removeAttribute("aria-activedescendant");
-      this.el("footer [data-action=help] kbd").textContent = "Ctrl /";
+      this.el("footer [data-action=help] kbd").textContent = this.keys.help;
       this.renderSuggestion();
     } else {
       this.input.removeAttribute("maxlength");
@@ -427,7 +458,7 @@ export class TabSearchOverlay extends Modal {
       detail.textContent = " / " + this.total;
     }
     this.el("footer [data-action=help] kbd").textContent = this.input.value
-      ? "Ctrl /"
+      ? this.keys.help
       : "?";
     const empty = !results.length;
     this.el(".empty").hidden = !empty;
@@ -435,7 +466,7 @@ export class TabSearchOverlay extends Modal {
     this.el("[data-action=reset]").hidden = !scope && !this.picker.query;
     this.list.reset();
     this.renderSuggestion();
-    this.preview.update(this.picker);
+    this.preview.update(this.picker, this.keys);
   }
 
   emptyMessage() {
@@ -445,7 +476,7 @@ export class TabSearchOverlay extends Modal {
     if (historyOnly) {
       if (this.historyButton.hidden)
         return "History is unavailable in private windows";
-      if (!this.history) return "Turn on History with Ctrl + comma";
+      if (!this.history) return `Turn on History with ${this.keys.history}`;
       if (historyText.trim().length < 2)
         return "Type at least two characters after @history";
       return "No matching history";
@@ -456,7 +487,7 @@ export class TabSearchOverlay extends Modal {
   updateSelection() {
     this.list.select();
     if (!this.suggestion) this.renderCompletion();
-    this.preview.update(this.picker);
+    this.preview.update(this.picker, this.keys);
   }
 
   /** @param {string} text @param {boolean} [error] */
@@ -493,6 +524,12 @@ export class TabSearchOverlay extends Modal {
       return;
     }
     if (!this.help.hidden) {
+      if (action === "options" || action === "activate") {
+        void this.connection
+          ?.options()
+          .catch(() => this.message("Could not open shortcuts", true));
+        return;
+      }
       if (action === "next") this.help.scrollTop += 40;
       if (action === "previous") this.help.scrollTop -= 40;
       if (action === "page-down") this.help.scrollTop += this.help.clientHeight;

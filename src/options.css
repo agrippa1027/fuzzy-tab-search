@@ -1,0 +1,127 @@
+:root {
+  color-scheme: dark;
+  background: #1c1c1c;
+  color: #dadada;
+  font:
+    15px/1.5 "Maple Mono NF",
+    "JetBrains Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 5vh 20px 0;
+}
+header,
+.launcher,
+.row,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header,
+button {
+  color: #87afaf;
+}
+h1 {
+  font-size: 26px;
+  margin: 16px 0 24px;
+}
+h2 {
+  font-size: 18px;
+  margin: 32px 0 6px;
+}
+p {
+  color: #bcbcbc;
+  margin: 6px 0 16px;
+}
+.launcher {
+  padding: 16px;
+  background: #262626;
+  flex-wrap: wrap;
+}
+kbd,
+.binding {
+  font: inherit;
+  color: #d7af87;
+  margin-left: auto;
+}
+.row {
+  border-top: 1px solid #383838;
+  padding: 8px 0;
+}
+button {
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 6px 10px;
+}
+.binding {
+  background: #262626;
+  min-width: 11ch;
+}
+button:enabled:hover {
+  background: #383838;
+}
+button:focus-visible {
+  outline: 2px solid #87afaf;
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+button[aria-pressed="true"],
+.binding[aria-invalid="true"] {
+  background: #382e2d;
+  outline: 1px solid #e37d78;
+}
+.row button:disabled {
+  visibility: hidden;
+}
+footer {
+  position: sticky;
+  bottom: 0;
+  padding: 16px 0;
+  background: #1c1c1c;
+  border-top: 1px solid #545454;
+  font-size: 14px;
+}
+#status {
+  flex: 1;
+  text-align: center;
+  color: #87afaf;
+}
+#status.error {
+  color: #e37d78;
+}
+#save {
+  background: #e37d78;
+  font-weight: bold;
+  color: #1c1c1c;
+}
+#save:enabled:hover {
+  background: #f2948f;
+}
+@media (max-width: 560px) {
+  :root,
+  footer {
+    font-size: 13px;
+  }
+  .row,
+  footer {
+    gap: 6px;
+  }
+  footer {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #status:not(:empty) {
+    order: -1;
+    flex-basis: 100%;
+  }
+}

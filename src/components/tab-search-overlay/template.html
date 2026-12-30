@@ -31,7 +31,7 @@
       <span class="completion" aria-hidden="true"></span>
     </div>
     <button id="suggestion" data-action="forward" aria-live="polite" hidden>
-      <kbd>Tab</kbd>
+      <kbd data-key="forward"></kbd>
       <span class="name"></span>
       <span class="via" hidden>via Google</span>
     </button>
@@ -50,7 +50,9 @@
       <kbd>@history</kbd> to search closed pages only. Searches stay on your
       device.
     </p>
-    <button data-action="history"><kbd>Enter</kbd> Enable history</button>
+    <button data-action="history">
+      <kbd data-key="activate"></kbd> Enable history
+    </button>
     <button data-action="dismiss"><kbd>Esc</kbd> Skip</button>
   </section>
   <nav aria-label="Filter tabs">
@@ -59,20 +61,10 @@
     <button data-scope="@pinned">Pinned</button>
     <button data-scope="@audio">Audio</button>
     <button data-scope="@dupes">Duplicates</button>
-    <button
-      class="cycle"
-      data-action="forward"
-      title="Cycle filters (Tab or Shift Tab)"
-    >
-      <kbd>Tab</kbd> cycle
+    <button class="cycle" data-action="forward">
+      <kbd data-key="forward"></kbd> cycle
     </button>
-    <button
-      class="history"
-      data-action="history"
-      aria-pressed="false"
-      hidden
-      title="Include browsing history (Ctrl ,)"
-    >
+    <button class="history" data-action="history" aria-pressed="false" hidden>
       <span data-icon="history"></span> History <span class="state">off</span>
     </button>
   </nav>
@@ -99,29 +91,37 @@
       <section>
         <h2>Shortcuts</h2>
         <dl>
-          <dt>↑ ↓ &nbsp; Ctrl P / N</dt>
+          <dt>
+            ↑ ↓ · <span data-key="previous"></span> /
+            <span data-key="next"></span>
+          </dt>
           <dd>Move up or down</dd>
-          <dt>PgUp / PgDn</dt>
+          <dt>
+            <span data-key="page-up"></span> /
+            <span data-key="page-down"></span>
+          </dt>
           <dd>Move a page</dd>
-          <dt>Tab / Shift Tab</dt>
+          <dt>
+            <span data-key="forward"></span> / <span data-key="back"></span>
+          </dt>
           <dd>Accept site or cycle filters</dd>
-          <dt>Enter</dt>
+          <dt data-key="activate"></dt>
           <dd>Switch or open link</dd>
-          <dt>→ at end</dt>
+          <dt><span data-key="complete"></span> at end</dt>
           <dd>Fill selected history URL</dd>
-          <dt>Ctrl ,</dt>
+          <dt data-key="history"></dt>
           <dd>Turn history on or off</dd>
-          <dt>Ctrl S</dt>
+          <dt data-key="pin"></dt>
           <dd>Pin or unpin</dd>
-          <dt>Ctrl M</dt>
+          <dt data-key="mute"></dt>
           <dd>Mute or unmute</dd>
-          <dt>Ctrl Y</dt>
+          <dt data-key="copy"></dt>
           <dd>Copy URL</dd>
-          <dt>Ctrl X</dt>
+          <dt data-key="close"></dt>
           <dd>Close tab</dd>
-          <dt>Ctrl U</dt>
+          <dt data-key="clear"></dt>
           <dd>Clear search</dd>
-          <dt>Ctrl /</dt>
+          <dt data-key="help"></dt>
           <dd>Toggle help</dd>
         </dl>
         <h2>Search by title and URL</h2>
@@ -130,7 +130,7 @@
           <dd>Match both terms</dd>
           <dt>"pull request"</dt>
           <dd>Exact phrase</dd>
-          <dt>Paste → Enter</dt>
+          <dt>Paste → <span data-key="activate"></span></dt>
           <dd>Open a web link</dd>
           <dt>@history video</dt>
           <dd>Search closed pages only</dd>
@@ -139,13 +139,13 @@
       <section>
         <h2>Search a site</h2>
         <dl>
-          <dt>you → Tab</dt>
+          <dt>you → <span data-key="forward"></span></dt>
           <dd>Search YouTube</dd>
-          <dt>goo → Tab</dt>
+          <dt>goo → <span data-key="forward"></span></dt>
           <dd>Search Google</dd>
-          <dt>example.org → Tab</dt>
+          <dt>example.org → <span data-key="forward"></span></dt>
           <dd>Search via Google</dd>
-          <dt>Enter</dt>
+          <dt data-key="activate"></dt>
           <dd>Search in a new tab</dd>
           <dt>Esc</dt>
           <dd>Back to tabs</dd>
@@ -174,15 +174,9 @@
     <span class="location"></span>
     <button data-action="pin" data-icon="pin"></button>
     <button data-action="mute"></button>
-    <button
-      data-action="copy"
-      title="Copy URL (Ctrl Y)"
-      aria-label="Copy URL"
-      data-icon="copy"
-    ></button>
+    <button data-action="copy" aria-label="Copy URL" data-icon="copy"></button>
     <button
       data-action="close"
-      title="Close tab (Ctrl X)"
       aria-label="Close tab"
       data-icon="close"
     ></button>
@@ -191,14 +185,19 @@
     <div class="keys">
       <span><kbd>↑ ↓</kbd> move</span>
       <button data-action="activate">
-        <kbd>Enter</kbd> <span>switch</span>
+        <kbd data-key="activate"></kbd> <span>switch</span>
       </button>
-      <button data-action="complete" hidden><kbd>→</kbd> fill URL</button>
-      <button data-action="close"><kbd>Ctrl X</kbd> close</button>
-      <button data-action="copy"><kbd>Ctrl Y</kbd> copy URL</button>
+      <button data-action="complete" hidden>
+        <kbd data-key="complete"></kbd> fill URL
+      </button>
+      <button data-action="close"><kbd data-key="close"></kbd> close</button>
+      <button data-action="copy"><kbd data-key="copy"></kbd> copy URL</button>
     </div>
     <button class="submit" data-action="activate">
-      <kbd>Enter</kbd> search <span>in new tab</span>
+      <kbd data-key="activate"></kbd> search <span>in new tab</span>
+    </button>
+    <button data-action="options">
+      <kbd data-key="activate"></kbd> Edit shortcuts
     </button>
     <span class="notice" role="status"></span>
     <button data-action="help"><kbd>?</kbd> help</button>
