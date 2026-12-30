@@ -70,6 +70,19 @@ test("live filters track IDs through reorders, pin changes and closing the last 
   assert.equal(picker.scope, "@pinned");
 });
 
+test("a selected link follows its exact tab when it opens in another window", () => {
+  const picker = new Picker();
+  const article = { id: 1, title: "example.org tips", windowId: 1 };
+  const exact = { id: 2, url: "https://example.org/", windowId: 2 };
+  picker.refresh([article], 1);
+  picker.search("example.org");
+  picker.move(1);
+  assert.equal(picker.selected.url, exact.url);
+  picker.refresh([article, exact], 1);
+  assert.equal(picker.selected.tab, exact);
+  assert.equal(picker.results.length, 2);
+});
+
 test("shortcuts preserve IME composition, normal Cut and URL queries", () => {
   const input = { value: "abc", selectionStart: 0, selectionEnd: 2 };
   const ctrlX = { ctrlKey: true, key: "x" };

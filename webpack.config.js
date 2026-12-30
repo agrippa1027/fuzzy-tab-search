@@ -46,6 +46,7 @@ export default ["firefox", "chrome"].map((target) => ({
         test: /\.(css|html)$/i,
         resourceQuery: /raw/,
         type: "asset/source",
+        use: path.join(root, "scripts/compact-assets.cjs"),
       },
     ],
   },

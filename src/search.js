@@ -1,13 +1,17 @@
 /** @typedef {chrome.tabs.Tab} Tab */
-/** @typedef {{ tab: Tab, duplicate: boolean, titleMatches: number[], urlMatches: number[] }} Result */
+/** @typedef {{ tab: Tab, duplicate: boolean, titleMatches: readonly number[], urlMatches: readonly number[] }} Result */
 /** @typedef {{ text: string, chars: string[], literal: boolean }} Term */
 
 const TITLE_BONUS = 8;
+/** @type {readonly number[]} Shared by fields with no highlights. */
+const NO_HIGHLIGHTS = Object.freeze([]);
 
 /** @param {string} text */
 function fold(text) {
-  return text
-    .toLowerCase()
+  const lower = text.toLowerCase();
+  if (!/[^\x00-\x7f]/.test(lower)) return lower;
+  return lower
+    .replaceAll("ς", "σ") // A final sigma may be in the middle of a longer match.
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 }
@@ -41,13 +45,14 @@ function prepare(raw = "", isUrl = false) {
 }
 
 /** @typedef {ReturnType<typeof prepare>} Field */
+/** @typedef {{tab: Tab, duplicate: boolean, title?: Field, url?: Field}} Entry */
 
 /**
  * @param {Field} field
  * @param {Term} term
  */
 function match({ text, start, raw, offsets }, term) {
-  if (/^(?:https?:|www\.)/.test(term.text)) start = 0;
+  if (start && /^(?:https?:|www\.)/.test(term.text)) start = 0;
   if (term.text.length > text.length - start) return;
 
   // Prefer whole fields, prefixes and word starts. Gap penalties are
@@ -77,29 +82,26 @@ function match({ text, start, raw, offsets }, term) {
   }
 
   const exact = text.indexOf(term.text, start);
+  if (exact === -1 && (term.literal || term.chars.length === 1)) return;
+  const forward = new Array(term.text.length);
   if (exact !== -1) {
-    const positions = Array.from(
-      { length: term.text.length },
-      (_, i) => exact + i,
-    );
-    return { positions, score: score(positions) };
+    for (let i = 0; i < forward.length; i++) forward[i] = exact + i;
+    return { positions: forward, score: score(forward) };
   }
-  if (term.literal) return;
 
   // A forward subsequence catches initials. A reverse pass from its end
   // also finds the tighter match in e.g. "a very long abc" for "ac".
-  const forward = [];
+  let offset = 0;
   let cursor = start;
   for (const char of term.chars) {
     const i = text.indexOf(char, cursor);
     if (i === -1) return;
-    forward.push(i);
-    if (char.length === 2) forward.push(i + 1);
+    forward[offset++] = i;
+    if (char.length === 2) forward[offset++] = i + 1;
     cursor = i + char.length;
   }
 
   const tight = new Array(forward.length);
-  let offset = tight.length;
   for (let i = term.chars.length - 1; i >= 0; i--) {
     const char = term.chars[i];
     cursor = text.lastIndexOf(char, cursor - char.length);
@@ -115,19 +117,19 @@ function match({ text, start, raw, offsets }, term) {
 
 /**
  * @param {Field} field
- * @param {number[]} positions
+ * @param {number[] | undefined} positions @param {boolean} single
  */
-function highlights({ offsets }, positions) {
-  if (!positions.length) return positions;
-  const indices = new Set();
-  for (const pos of positions) {
-    if (!offsets) {
-      indices.add(pos);
-      continue;
+function highlights({ offsets }, positions, single) {
+  // One term already produces ordered, unique indices unless folding changed offsets.
+  if (!positions) return NO_HIGHLIGHTS;
+  if (single && !offsets) return positions;
+  const indices = new Set(offsets ? undefined : positions);
+  if (offsets) {
+    for (const pos of positions) {
+      indices.add(offsets[pos]);
+      // Include any combining marks stripped by fold().
+      for (let i = offsets[pos] + 1; i < offsets[pos + 1]; i++) indices.add(i);
     }
-    indices.add(offsets[pos]);
-    // Include any combining marks stripped by fold().
-    for (let i = offsets[pos] + 1; i < offsets[pos + 1]; i++) indices.add(i);
   }
   return [...indices].sort((a, b) => a - b);
 }
@@ -154,25 +156,26 @@ export function parse(query) {
  */
 function matchFields(title, url, terms) {
   let score = 0;
-  const titlePositions = [];
-  const urlPositions = [];
+  let titlePositions, urlPositions;
   for (const term of terms) {
     const a = match(title, term);
     const b = match(url, term);
     if (a && (!b || a.score + TITLE_BONUS >= b.score)) {
       score += a.score + TITLE_BONUS;
-      for (const pos of a.positions) titlePositions.push(pos);
+      if (titlePositions) titlePositions.push(...a.positions);
+      else titlePositions = a.positions;
     } else if (b) {
       score += b.score;
-      for (const pos of b.positions) urlPositions.push(pos);
+      if (urlPositions) urlPositions.push(...b.positions);
+      else urlPositions = b.positions;
     } else {
       return;
     }
   }
   return {
     score,
-    titleMatches: highlights(title, titlePositions),
-    urlMatches: highlights(url, urlPositions),
+    titleMatches: highlights(title, titlePositions, terms.length === 1),
+    urlMatches: highlights(url, urlPositions, terms.length === 1),
   };
 }
 
@@ -182,7 +185,7 @@ export function matchPage(title, url, terms) {
 }
 
 /**
- * Normalize once per tab snapshot. Search results refer to the original tabs.
+ * Keep tabs in display order. Normalize each field only when text is queried.
  * @param {readonly Tab[]} tabs
  * @param {number} currentWindowId
  */
@@ -190,27 +193,31 @@ export function createIndex(tabs, currentWindowId) {
   /** @param {Tab} tab */
   const isCurrent = (tab) =>
     Number(tab.active === true && tab.windowId === currentWindowId);
-  const hasPinned = tabs.some((tab) => tab.pinned);
+  /** @param {Tab} a @param {Tab} b */
+  const byRecency = (a, b) =>
+    isCurrent(a) - isCurrent(b) ||
+    (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0);
   /** @type {Map<string, Tab>} */
   const byUrl = new Map();
   const duplicates = new Set();
+  let previous;
   for (const tab of tabs) {
+    if (!previous || byRecency(tab, previous) < 0) previous = tab;
     if (!tab.url) continue;
     if (byUrl.has(tab.url)) duplicates.add(tab.url);
     else byUrl.set(tab.url, tab);
   }
 
+  /** @param {Tab} a @param {Tab} b */
+  const pinnedFirst = (a, b) => Number(!!b.pinned) - Number(!!a.pinned);
+  /** @type {Entry[]} */
   const entries = [...tabs]
-    .sort(
-      (a, b) =>
-        isCurrent(a) - isCurrent(b) ||
-        (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0),
-    )
+    .sort((a, b) => pinnedFirst(a, b) || byRecency(a, b))
     .map((tab) => ({
       tab,
       duplicate: duplicates.has(tab.url),
-      title: prepare(tab.title),
-      url: prepare(tab.url, true),
+      title: undefined,
+      url: undefined,
     }));
 
   /**
@@ -221,36 +228,51 @@ export function createIndex(tabs, currentWindowId) {
   function search(query, scope = "") {
     const { terms, filters } = parse(query);
     if (scope) filters.add(scope.toLowerCase());
+    const here = filters.has("@here");
+    const pinned = filters.has("@pinned");
+    const audio = filters.has("@audio");
+    const muted = filters.has("@muted");
+    const sleeping = filters.has("@sleeping");
+    const dupes = filters.has("@dupes");
     const results = [];
-    for (const { tab, title, url, duplicate } of entries) {
+    const ranked = [];
+    for (const entry of entries) {
+      const { tab, duplicate } = entry;
       if (
-        (filters.has("@here") && tab.windowId !== currentWindowId) ||
-        (filters.has("@pinned") && !tab.pinned) ||
-        (filters.has("@audio") && !tab.audible) ||
-        (filters.has("@muted") && !tab.mutedInfo?.muted) ||
-        (filters.has("@sleeping") && !tab.discarded) ||
-        (filters.has("@dupes") && !duplicate)
+        (pinned && !tab.pinned) ||
+        (audio && !tab.audible) ||
+        (muted && !tab.mutedInfo?.muted) ||
+        (sleeping && !tab.discarded) ||
+        (dupes && !duplicate) ||
+        (here && tab.windowId !== currentWindowId)
       )
         continue;
-
-      const matched = matchFields(title, url, terms);
+      if (!terms.length) {
+        results.push({
+          tab,
+          duplicate,
+          titleMatches: NO_HIGHLIGHTS,
+          urlMatches: NO_HIGHLIGHTS,
+        });
+        continue;
+      }
+      entry.title ??= prepare(tab.title);
+      entry.url ??= prepare(tab.url, true);
+      const matched = matchFields(entry.title, entry.url, terms);
       if (!matched) continue;
       const { score, titleMatches, urlMatches } = matched;
-      results.push({
+      ranked.push({
         score,
         result: { tab, duplicate, titleMatches, urlMatches },
       });
     }
+    if (!terms.length) return results;
     // Rank matches within each group, preserving MRU order for ties.
-    if (terms.length || hasPinned) {
-      results.sort(
-        (a, b) =>
-          Number(!!b.result.tab.pinned) - Number(!!a.result.tab.pinned) ||
-          b.score - a.score,
-      );
-    }
-    return results.map(({ result }) => result);
+    ranked.sort(
+      (a, b) => pinnedFirst(a.result.tab, b.result.tab) || b.score - a.score,
+    );
+    return ranked.map(({ result }) => result);
   }
 
-  return { search, byUrl, duplicates, previousTabId: entries[0]?.tab.id };
+  return { search, byUrl, duplicates, previousTabId: previous?.id };
 }

@@ -3,20 +3,25 @@ import { icon } from "../icons.js";
 /** @typedef {import("../../navigation.js").PickerResult} Result */
 
 /** Append untrusted tab strings as text. Only adjacent matches share a mark.
- * @param {HTMLElement} element @param {string} text @param {number[]} indices */
-export function highlight(element, text, indices) {
+ * @param {HTMLElement} element @param {string} text @param {readonly number[]} indices
+ * @param {number} [offset] Start of the displayed excerpt in the original text. */
+export function highlight(element, text, indices, offset = 0) {
+  if (!indices.length) {
+    element.textContent = text;
+    return;
+  }
   element.replaceChildren();
   let from = 0;
   for (let i = 0; i < indices.length; i++) {
-    const start = indices[i];
+    const start = indices[i] - offset;
     if (start > from) element.append(text.slice(from, start));
     while (indices[i + 1] === indices[i] + 1) i++;
-    from = indices[i] + 1;
+    from = indices[i] + 1 - offset;
     const mark = document.createElement("mark");
     mark.textContent = text.slice(start, from);
     element.append(mark);
   }
-  element.append(text.slice(from));
+  if (from < text.length) element.append(text.slice(from));
 }
 
 /** @param {string} url */
@@ -54,34 +59,26 @@ export function tabRow(result, currentWindowId) {
   row.className = "row";
   row.setAttribute("role", "option");
   const url = entry.url || "";
-  const host = hostname(url);
+  const host = url && hostname(url);
   const name = entry.title || host || "Untitled tab";
 
   const title = span("title");
   title.dir = "auto";
   highlight(title, name, titleMatches);
   const domain = span("domain");
-  // Reveal the matching path when the user's query goes beyond the host.
-  const start = url.indexOf(host);
-  const end = start + host.length;
+  const start = urlMatches.length ? url.indexOf(host) : 0;
   if (
     urlMatches.length &&
-    (urlMatches[0] < start || urlMatches[urlMatches.length - 1] >= end)
+    (start < 0 ||
+      urlMatches[0] < start ||
+      urlMatches[urlMatches.length - 1] >= start + host.length)
   ) {
+    // Reveal the matching path when the query goes beyond the host.
     const from = Math.max(0, urlMatches[0] - 6);
-    const preview = url.slice(from);
-    highlight(
-      domain,
-      preview,
-      urlMatches.map((i) => i - from),
-    );
+    highlight(domain, url.slice(from), urlMatches, from);
     if (from) domain.prepend("…");
   } else {
-    highlight(
-      domain,
-      host,
-      urlMatches.map((i) => i - start),
-    );
+    highlight(domain, host, urlMatches, start);
   }
 
   const flags = span("flags");
@@ -116,8 +113,10 @@ export function tabRow(result, currentWindowId) {
     flags.append("Open link");
   }
   flags.title = labels.join(", ");
-  row.setAttribute("aria-label", [name, host, ...labels].join(", "));
-  row.title = name + "\n" + url;
+  const label =
+    host && name !== host && name !== url ? name + ", " + host : name;
+  row.ariaLabel = flags.title ? label + ", " + flags.title : label;
+  row.title = name === url || !url ? name : name + "\n" + url;
   row.append(icon("arrow"), title, flags, domain, age);
   return row;
 }

@@ -179,6 +179,7 @@ footer,
   width: 15px;
   height: 15px;
 }
+dialog:not(.site-mode) .submit,
 .site-mode :is(nav, .count, .keys, .preview),
 .site-mode:not(.help-open) .body {
   display: none;

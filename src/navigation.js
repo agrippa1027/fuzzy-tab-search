@@ -21,8 +21,7 @@ export class Picker {
   directUrl;
   /** @type {PickerResult[]} Ranked tabs and direct links, independent of history replies. */
   primary = [];
-  /** @type {PickerResult[]} */
-  results = [];
+  results = this.primary;
   /** @type {LinkResult[]} */
   history = [];
   pasted = false;
@@ -68,16 +67,20 @@ export class Picker {
       : this.query || this.scope
         ? undefined
         : this.index.previousTabId;
-    // Keep the two rankings separate. Only selectable rows enter the keyboard loop.
+    // Keep the ranked tabs intact when history arrives or is cleared.
     this.results = this.primary;
     if (this.wantsHistory && this.history.length) {
-      const closed = this.history.filter(
-        (row) => !this.index.byUrl.has(row.url),
-      );
-      this.results = this.primary.concat(closed);
+      this.results = this.primary.slice();
+      for (const row of this.history) {
+        if (!this.index.byUrl.has(row.url)) this.results.push(row);
+      }
     }
-    // Async history and live tab updates must not move the user's selection.
-    const next = this.results.findIndex((result) => key(result) === id);
+    if (id === undefined || (this.selected && key(this.selected) === id))
+      return;
+    // An exact tab can replace a link or history result during a refresh.
+    const target =
+      typeof id === "string" ? (this.index.byUrl.get(id)?.id ?? id) : id;
+    const next = this.results.findIndex((result) => key(result) === target);
     // Closing the last matching tab in the list should prefer another open tab.
     const count =
       typeof id === "number" && this.primary.length
@@ -92,37 +95,36 @@ export class Picker {
     if (this.historyOnly) return [];
     const { query, scope, index, directUrl: url } = this;
     // Keep very long pasted links intact without fuzzy matching thousands of characters.
-    const tabs = query.length <= 512 ? index.search(query, scope) : [];
     /** @type {PickerResult[]} */
-    const results = [...tabs];
-    if (url) {
-      const exact = index.byUrl.get(url);
-      const match = tabs.find(({ tab }) => tab === exact);
-      const destination =
-        match ??
-        (exact
-          ? {
-              tab: exact,
-              titleMatches: [],
-              urlMatches: [],
-              duplicate: index.duplicates.has(url),
-            }
-          : {
-              kind: /** @type {const} */ ("link"),
-              url,
-              title: url,
-              titleMatches: [],
-              urlMatches: [],
-            });
-      // Dotted titles like "node.js" can be tab searches. A pasted address,
-      // explicit scheme or path always selects its exact destination.
-      if (this.pasted || /[:/?#]/.test(query) || exact) {
-        if (match) results.splice(results.indexOf(match), 1);
-        results.unshift(destination);
-      } else {
-        results.push(destination);
-      }
+    const results = query.length <= 512 ? index.search(query, scope) : [];
+    if (!url) return results;
+
+    const exact = index.byUrl.get(url);
+    if (exact) {
+      const i = results.findIndex((row) => "tab" in row && row.tab === exact);
+      if (i < 0) {
+        results.unshift({
+          tab: exact,
+          titleMatches: [],
+          urlMatches: [],
+          duplicate: index.duplicates.has(url),
+        });
+      } else if (i > 0) results.unshift(...results.splice(i, 1));
+      return results;
     }
+
+    // Dotted titles like "node.js" can be tab searches. A pasted address,
+    // explicit scheme or path always selects its exact destination.
+    /** @type {LinkResult} */
+    const link = {
+      kind: "link",
+      url,
+      title: url,
+      titleMatches: [],
+      urlMatches: [],
+    };
+    if (this.pasted || /[:/?#]/.test(query)) results.unshift(link);
+    else results.push(link);
     return results;
   }
 

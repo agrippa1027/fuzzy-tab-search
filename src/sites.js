@@ -60,15 +60,15 @@ export function webUrl(value, allowDomain = false) {
   if (typeof value !== "string") return;
   const text = value.trim();
   if (!text || text.length > 65536 || /[\s\\\x00-\x1f\x7f]/.test(text)) return;
-  const explicit = /^https?:\/\//i.test(text);
-  const authority = text.replace(/^https?:\/\//i, "").split(/[/?#]/, 1)[0];
+  const [, scheme, authority] = /^(https?:\/\/)?([^/?#]+)/i.exec(text) ?? [];
   if (!authority || authority.includes("@")) return;
-  if (!explicit) {
+  if (!scheme) {
+    if (!allowDomain) return;
     const host = authority.replace(/:\d+$/, "").toLowerCase();
-    if (!allowDomain || !validHost(host)) return;
+    if (!validHost(host)) return;
   }
   try {
-    const url = new URL(explicit ? text : "https://" + text);
+    const url = new URL(scheme ? text : "https://" + text);
     if (
       url.username ||
       url.password ||

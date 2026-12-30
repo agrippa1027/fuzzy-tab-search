@@ -4,14 +4,12 @@ import { connectPicker } from "../../messages.js";
 import { Picker } from "../../navigation.js";
 import { suggestSite } from "../../sites.js";
 import { icon } from "../icons.js";
-import { highlight } from "../tab-search-item/index.js";
+import { Modal } from "../modal.js";
+import { Preview } from "./preview.js";
 import { TabList } from "./list.js";
 import markup from "./template.html?raw";
 import styles from "./styles.css?raw";
 
-const template = new DOMParser().parseFromString(markup, "text/html");
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(styles);
 /** @type {chrome.permissions.Permissions} */
 const historyPermission = { permissions: ["history"] };
 
@@ -23,14 +21,13 @@ const emptyMessages = new Map([
 
 /** @typedef {import("../../sites.js").Site} Site */
 
-export class TabSearchOverlay {
+export class TabSearchOverlay extends Modal {
   picker = new Picker();
-  events = new AbortController();
-  host = document.createElement("div");
-  root = this.host.attachShadow({ mode: "closed" });
   busy = false;
   total = 0;
   ready = false;
+  /** @type {Site | undefined} */
+  suggestion;
   /** @type {HistorySearch | import("../../history-frame.js").FrameHistory | undefined} */
   history;
   /** @type {Site | undefined} */
@@ -42,27 +39,30 @@ export class TabSearchOverlay {
 
   /** @param {string} selector */
   el(selector) {
-    const el = this.root.querySelector(selector);
+    const el = this.dialog.querySelector(selector);
     if (!(el instanceof HTMLElement)) throw new Error("Missing " + selector);
     return el;
   }
 
-  /** @param {() => void} onClose @param {typeof chrome} [extension]
-   * @param {import("../../history-frame.js").FrameHistory} [frameHistory] */
-  constructor(onClose, extension, frameHistory) {
-    this.onClose = onClose;
+  /** @param {() => void} onClose
+   * @param {{extension?: typeof chrome, frameHistory?: import("../../history-frame.js").FrameHistory}} [options] */
+  constructor(onClose, { extension, frameHistory } = {}) {
+    // Parse only when we need a picker. An injected tab can outlive many
+    // searches, so don't keep a document or stylesheet alive between them.
+    const template = new DOMParser().parseFromString(markup, "text/html");
+    const dialog = template.querySelector("dialog");
+    if (!dialog) throw new Error("Missing picker dialog");
+    super(onClose, styles, dialog);
     this.extension = extension;
     this.frameHistory = frameHistory;
-    this.host.dataset.fuzzyTabSearch = "";
-    this.root.adoptedStyleSheets = [sheet];
-    this.root.append(document.importNode(template.body.children[0], true));
-    this.dialog = /** @type {HTMLDialogElement} */ (this.el("dialog"));
     this.input = /** @type {HTMLInputElement} */ (this.el(".search"));
     this.help = this.el(".help");
     this.setup = this.el(".setup");
+    this.historyButton = this.el("nav .history");
+    this.preview = new Preview(this);
     this.list = new TabList(this.el(".list"), this.picker);
-    this.scopes = [...this.root.querySelectorAll("button[data-scope]")];
-    for (const el of this.root.querySelectorAll("[data-icon]")) {
+    this.scopes = [...dialog.querySelectorAll("button[data-scope]")];
+    for (const el of dialog.querySelectorAll("[data-icon]")) {
       el.append(
         icon(
           /** @type {Parameters<typeof icon>[0]} */ (
@@ -71,16 +71,21 @@ export class TabSearchOverlay {
         ),
       );
     }
-    for (const button of this.root.querySelectorAll("button")) {
+    for (const button of dialog.querySelectorAll("button")) {
       button.tabIndex = -1;
     }
   }
 
   open() {
     const { signal } = this.events;
-    document.body.append(this.host);
+    signal.addEventListener("abort", () => {
+      clearTimeout(this.timeout);
+      this.list.observer.disconnect();
+      this.connection?.disconnect();
+      this.history?.dispose();
+    });
     try {
-      this.dialog.showModal();
+      this.show();
       this.input.focus({ preventScroll: true });
       this.connection = connectPicker({
         onTabs: (tabs, windowId, incognito, setupQuery) => {
@@ -96,7 +101,7 @@ export class TabSearchOverlay {
               "--rows",
               String(Math.max(minRows, Math.min(this.total, 10))),
             );
-            if (!incognito) this.initHistory(setupQuery);
+            if (!incognito) return this.initHistory(setupQuery);
           }
           this.render();
         },
@@ -106,8 +111,7 @@ export class TabSearchOverlay {
         },
       });
     } catch (error) {
-      this.host.remove();
-      this.list.observer.disconnect();
+      this.close();
       throw error;
     }
 
@@ -148,8 +152,7 @@ export class TabSearchOverlay {
       else if (button?.dataset.action) this.act(button.dataset.action);
       else if (row) {
         this.picker.position = Number(row.getAttribute("data-index"));
-        this.list.select();
-        this.preview();
+        this.updateSelection();
         this.act("activate");
       }
     });
@@ -173,50 +176,28 @@ export class TabSearchOverlay {
     for (const type of ["keyup", "keypress", "beforeinput", "input", "paste"]) {
       this.dialog.addEventListener(type, (event) => event.stopPropagation());
     }
-    window.addEventListener("pagehide", () => this.close(), { signal });
-    document.addEventListener(
-      "visibilitychange",
-      () => {
-        if (document.hidden) this.close();
-      },
-      { signal },
-    );
-  }
-
-  close() {
-    if (this.events.signal.aborted) return;
-    this.events.abort();
-    this.history?.dispose();
-    clearTimeout(this.timeout);
-    this.list.observer.disconnect();
-    this.connection?.disconnect();
-    this.dialog.close();
-    this.host.remove();
-    this.onClose();
   }
 
   /** @param {string} [setupQuery] */
   initHistory(setupQuery) {
-    this.el("nav .history").hidden = false;
+    this.historyButton.hidden = false;
     if (this.frameHistory) {
       this.frameHistory.onDisabled = () => this.setHistory(false);
       this.frameHistory.onDisableError = () =>
         this.message("Could not change history access", true);
-      this.setHistory(true);
-      return;
+      return this.setHistory(this.frameHistory.enabled);
     }
-    if (!this.extension) return;
+    if (!this.extension) return this.render();
     if (setupQuery !== undefined) {
       this.input.value = setupQuery;
       this.picker.search(setupQuery);
       this.setup.hidden = false;
       this.input.readOnly = true;
-      this.input.setAttribute("aria-expanded", "false");
-      this.input.setAttribute(
-        "aria-label",
-        "Press Enter to enable browsing history or Escape to skip",
-      );
+      this.input.ariaExpanded = "false";
+      this.input.ariaLabel =
+        "Press Enter to enable browsing history or Escape to skip";
     }
+    this.render();
     const { permissions } = this.extension;
     /** @param {chrome.permissions.Permissions} removed */
     const afterRemoval = (removed) => {
@@ -229,7 +210,7 @@ export class TabSearchOverlay {
     );
     void permissions.contains(historyPermission).then(
       (allowed) => {
-        if (allowed && !this.events.signal.aborted) this.setHistory(true);
+        if (allowed && !this.history) this.setHistory(true);
       },
       () => this.message("Could not check history access", true),
     );
@@ -237,12 +218,11 @@ export class TabSearchOverlay {
 
   /** @param {boolean} enabled */
   setHistory(enabled) {
+    // The permission prompt may finish after the picker has been dismissed.
+    if (this.events.signal.aborted) return;
     this.setup.hidden = true;
     this.input.readOnly = !this.help.hidden;
-    this.input.setAttribute(
-      "aria-expanded",
-      String(this.help.hidden && !this.target),
-    );
+    this.input.ariaExpanded = String(this.help.hidden && !this.target);
     this.history?.dispose();
     this.history = undefined;
     if (enabled) {
@@ -258,9 +238,9 @@ export class TabSearchOverlay {
         this.history = new HistorySearch(this.extension.history, removed);
       }
     }
-    this.el("nav .history").setAttribute("aria-pressed", String(enabled));
+    this.historyButton.ariaPressed = String(enabled);
     this.el(".history .state").textContent = enabled ? "on" : "off";
-    this.el("nav .history").title = enabled
+    this.historyButton.title = enabled
       ? "Type @history to search closed pages. Turn off history with Ctrl + comma."
       : "Include browsing history (Ctrl ,)";
     if (!enabled) this.picker.setHistory([]);
@@ -270,7 +250,7 @@ export class TabSearchOverlay {
   }
 
   async toggleHistory() {
-    if (this.busy || this.el("nav .history").hidden || !this.connection) return;
+    if (this.busy || this.historyButton.hidden || !this.connection) return;
     this.busy = true;
     try {
       if (this.frameHistory && this.history) {
@@ -325,6 +305,11 @@ export class TabSearchOverlay {
     this.searchHistory();
     this.render();
     if (scope !== undefined) {
+      for (const button of this.scopes) {
+        button.ariaPressed = String(
+          button.getAttribute("data-scope") === scope,
+        );
+      }
       this.el("nav [data-scope][aria-pressed=true]").scrollIntoView({
         block: "nearest",
         inline: "nearest",
@@ -333,40 +318,41 @@ export class TabSearchOverlay {
     }
   }
 
-  get suggestion() {
-    const { query, scope } = this.picker;
-    return this.target || scope ? undefined : suggestSite(query);
-  }
-
   get completionUrl() {
     const row = this.picker.selected;
     if (row && "kind" in row && row.kind === "history") return row.url;
   }
 
   renderSuggestion() {
-    const { query } = this.picker;
-    const site = this.suggestion;
+    const { query, scope } = this.picker;
+    const site = this.target || scope ? undefined : suggestSite(query);
+    this.suggestion = site;
     const button = this.el("#suggestion");
     button.hidden = !site;
     this.el(".cycle").hidden = !!site;
-    const completion = this.el(".completion");
-    completion.replaceChildren();
-    this.input.removeAttribute("aria-describedby");
     if (site) {
       this.el("#suggestion .name").textContent = "Search " + site.name;
       this.el("#suggestion .via").hidden = !site.viaGoogle;
       this.input.setAttribute("aria-describedby", "suggestion");
-    }
+    } else this.input.removeAttribute("aria-describedby");
+    this.renderCompletion();
+  }
+
+  renderCompletion() {
     // A site hint always wins, even if history arrives after typing.
-    const row = this.picker.selected;
+    const { selected: row, query } = this.picker;
+    const site = this.suggestion;
+    const completion = this.el(".completion");
+    if (completion.firstChild) completion.replaceChildren();
     const candidates = site
       ? [site.name, site.host]
       : !this.target && row && "kind" in row && row.kind === "history"
         ? [row.title, row.url, row.url.replace(/^https?:\/\/(www\.)?/i, "")]
         : [];
-    const typed = this.picker.historyOnly ? this.picker.historyText : query;
-    const text = candidates.find((value) =>
-      value.toLowerCase().startsWith(typed.toLowerCase()),
+    if (!candidates.length) return;
+    const typed = this.picker.historyText.toLowerCase();
+    const text = candidates.find(
+      (value) => value.slice(0, typed.length).toLowerCase() === typed,
     );
     if (text && text.length > typed.length) {
       const prefix = document.createElement("span");
@@ -379,22 +365,20 @@ export class TabSearchOverlay {
   setSite(site) {
     // Keep the tab query, filter and selection intact until the user returns.
     this.target = site;
-    this.message("");
     this.dialog.classList.toggle("site-mode", !!site);
+    this.message("");
     this.el(".target").hidden = !site;
     this.el(".target .name").textContent = site?.name ?? "";
     this.el(".target .via").hidden = !site?.viaGoogle;
     this.input.value = site ? "" : this.picker.query;
-    this.input.setAttribute("aria-expanded", String(!site));
+    this.input.ariaExpanded = String(!site);
     this.updateBackButton();
     if (site) {
       this.history?.cancel();
       this.input.maxLength = 512;
       this.input.placeholder = "Search…";
-      this.input.setAttribute(
-        "aria-label",
-        "Search " + site.name + (site.viaGoogle ? " via Google" : ""),
-      );
+      this.input.ariaLabel =
+        "Search " + site.name + (site.viaGoogle ? " via Google" : "");
       this.input.removeAttribute("aria-activedescendant");
       this.el("footer [data-action=help] kbd").textContent = "Ctrl /";
       this.renderSuggestion();
@@ -413,20 +397,23 @@ export class TabSearchOverlay {
       : "dismiss";
     const button = this.el(".prompt [data-action=dismiss]");
     button.title = back ? "Back (Esc)" : "Dismiss (Esc)";
-    button.setAttribute("aria-label", button.title);
+    button.ariaLabel = button.title;
   }
 
   render() {
     if (this.target) return;
-    const { results, scope, primary, historyCount } = this.picker;
+    const { results, scope, primary, historyCount, directUrl, index } =
+      this.picker;
     if (this.setup.hidden) {
       const prompt = scope
         ? "Search tabs"
         : this.history
           ? "Search tabs, type @history or paste a link"
           : "Search tabs or paste a link";
-      this.input.placeholder = prompt + "…";
-      this.input.setAttribute("aria-label", prompt);
+      if (this.input.ariaLabel !== prompt) {
+        this.input.placeholder = prompt + "…";
+        this.input.ariaLabel = prompt;
+      }
     }
     const count = this.el(".count strong");
     const detail = this.el(".count span");
@@ -434,7 +421,7 @@ export class TabSearchOverlay {
     if (historyCount && primary.length) {
       const tabs = primary.length === 1 ? "tab" : "tabs";
       detail.textContent = ` ${tabs} · ${historyCount} from history`;
-    } else if (results.some((row) => "kind" in row)) {
+    } else if (historyCount || (directUrl && !index.byUrl.has(directUrl))) {
       detail.textContent = results.length === 1 ? " result" : " results";
     } else {
       detail.textContent = " / " + this.total;
@@ -442,18 +429,13 @@ export class TabSearchOverlay {
     this.el("footer [data-action=help] kbd").textContent = this.input.value
       ? "Ctrl /"
       : "?";
-    for (const button of this.scopes) {
-      button.setAttribute(
-        "aria-pressed",
-        String(button.getAttribute("data-scope") === scope),
-      );
-    }
     const empty = !results.length;
     this.el(".empty").hidden = !empty;
     if (empty) this.el(".empty strong").textContent = this.emptyMessage();
     this.el("[data-action=reset]").hidden = !scope && !this.picker.query;
     this.list.reset();
-    this.preview();
+    this.renderSuggestion();
+    this.preview.update(this.picker);
   }
 
   emptyMessage() {
@@ -461,7 +443,7 @@ export class TabSearchOverlay {
     if (!query) return emptyMessages.get(scope) ?? "No open tabs";
     if (this.history?.pending) return "Searching history…";
     if (historyOnly) {
-      if (this.el("nav .history").hidden)
+      if (this.historyButton.hidden)
         return "History is unavailable in private windows";
       if (!this.history) return "Turn on History with Ctrl + comma";
       if (historyText.trim().length < 2)
@@ -471,64 +453,26 @@ export class TabSearchOverlay {
     return this.history && !scope ? "No matches" : "No matching tabs";
   }
 
-  preview() {
-    this.renderSuggestion();
-    const { selected, currentWindowId } = this.picker;
-    const link = selected && "kind" in selected;
-    this.el(".keys [data-action=activate] span").textContent = link
-      ? "open"
-      : "switch";
-    this.el(".keys [data-action=complete]").hidden = !this.completionUrl;
-    for (const button of this.root.querySelectorAll(
-      "[data-action=pin], [data-action=mute], [data-action=close]",
-    )) {
-      if (button instanceof HTMLElement) button.hidden = !!link;
-    }
-    this.el(".preview").classList.toggle("empty-selection", !selected);
-    if (!selected) {
-      this.input.removeAttribute("aria-activedescendant");
-      return;
-    }
-    const { urlMatches } = selected;
-    this.input.setAttribute(
-      "aria-activedescendant",
-      "result-" + this.picker.position,
-    );
-    const url = this.el(".url");
-    const address = link ? selected.url : selected.tab.url || "";
-    highlight(url, address, urlMatches);
-    url.title = address;
-    if (link) {
-      this.el(".location").textContent = "Open in new tab";
-      return;
-    }
-    const { tab } = selected;
-    this.el(".location").textContent =
-      (tab.windowId === currentWindowId ? "" : "Other window · ") +
-      "Tab " +
-      (tab.index + 1);
-    const pin = this.el("[data-action=pin]");
-    const mute = this.el("[data-action=mute]");
-    pin.replaceChildren(icon("pin"));
-    mute.replaceChildren(icon(tab.mutedInfo?.muted ? "muted" : "speaker"));
-    pin.setAttribute("aria-pressed", String(tab.pinned));
-    mute.setAttribute("aria-pressed", String(!!tab.mutedInfo?.muted));
-    pin.title = (tab.pinned ? "Unpin" : "Pin") + " tab (Ctrl S)";
-    mute.title = (tab.mutedInfo?.muted ? "Unmute" : "Mute") + " tab (Ctrl M)";
-    pin.setAttribute("aria-label", pin.title);
-    mute.setAttribute("aria-label", mute.title);
+  updateSelection() {
+    this.list.select();
+    if (!this.suggestion) this.renderCompletion();
+    this.preview.update(this.picker);
   }
 
   /** @param {string} text @param {boolean} [error] */
   message(text, error = false) {
+    if (this.events.signal.aborted || (!text && this.timeout === undefined))
+      return;
     clearTimeout(this.timeout);
     this.confirmation = undefined;
     const note = this.el(".notice");
     note.textContent = text;
     note.classList.toggle("error", error);
     this.el(".keys").hidden = !!text;
-    this.el(".submit").hidden = !this.target || !!text;
-    if (text) this.timeout = window.setTimeout(() => this.message(""), 3000);
+    this.el(".submit").hidden = !!text;
+    this.timeout = text
+      ? window.setTimeout(() => this.message(""), 3000)
+      : undefined;
   }
 
   /** @param {string} action */
@@ -542,10 +486,7 @@ export class TabSearchOverlay {
     if (action === "help" || (action === "dismiss" && !this.help.hidden)) {
       this.help.hidden = !this.help.hidden;
       this.input.readOnly = !this.help.hidden;
-      this.input.setAttribute(
-        "aria-expanded",
-        String(this.help.hidden && !this.target),
-      );
+      this.input.ariaExpanded = String(this.help.hidden && !this.target);
       this.dialog.classList.toggle("help-open", !this.help.hidden);
       this.updateBackButton();
       this.message("");
@@ -566,13 +507,11 @@ export class TabSearchOverlay {
         this.message("");
       }
       if (action === "activate" && this.input.value.trim())
-        return void this.submitSearch(this.target.host);
+        return void this.run("activate");
       return;
     }
-    if (action === "forward") {
-      const site = this.suggestion;
-      if (site) return this.setSite(site);
-    }
+    if (action === "forward" && this.suggestion)
+      return this.setSite(this.suggestion);
     const { picker, scopes } = this;
     switch (action) {
       case "history":
@@ -609,8 +548,7 @@ export class TabSearchOverlay {
         picker.move(
           direction * (action.startsWith("page-") ? this.list.pageSize : 1),
         );
-        this.list.select();
-        return this.preview();
+        return this.updateSelection();
       }
       case "close":
       case "pin":
@@ -621,49 +559,40 @@ export class TabSearchOverlay {
     }
   }
 
-  /** @param {string} host */
-  async submitSearch(host) {
+  /** @param {"activate"|"close"|"copy"|"pin"|"mute"} action */
+  async run(action) {
     if (this.busy || !this.connection) return;
     this.busy = true;
     try {
-      await this.connection.search(host, this.input.value);
-      this.close();
-    } catch (error) {
-      this.message(
-        error instanceof Error ? error.message : "Could not open tab",
-        true,
-      );
-    } finally {
-      this.busy = false;
-    }
-  }
+      if (this.target) {
+        await this.connection.search(this.target.host, this.input.value);
+        this.close();
+        return;
+      }
 
-  /** @param {"activate"|"close"|"copy"|"pin"|"mute"} action */
-  async run(action) {
-    const selected = this.picker.selected;
-    // An earlier Enter must never activate a history result that arrives later.
-    if (this.busy || !this.connection || !selected) return;
-    const tab = "tab" in selected ? selected.tab : undefined;
-    if (!tab && action !== "copy" && action !== "activate") return;
-    const current = tab?.active && tab.windowId === this.picker.currentWindowId;
-    if (
-      action === "close" &&
-      tab &&
-      (tab.pinned || current) &&
-      this.confirmation !== tab.id
-    ) {
-      this.message(
-        "Close " +
-          (tab.pinned ? "pinned" : "current") +
-          " tab? Repeat to confirm",
-        true,
-      );
-      this.confirmation = tab.id;
-      return;
-    }
-    this.message("");
-    this.busy = true;
-    try {
+      const selected = this.picker.selected;
+      // An earlier Enter must never activate a history result that arrives later.
+      if (!selected) return;
+      const tab = "tab" in selected ? selected.tab : undefined;
+      if (!tab && action !== "copy" && action !== "activate") return;
+      const current =
+        tab?.active && tab.windowId === this.picker.currentWindowId;
+      if (
+        action === "close" &&
+        tab &&
+        (tab.pinned || current) &&
+        this.confirmation !== tab.id
+      ) {
+        this.message(
+          "Close " +
+            (tab.pinned ? "pinned" : "current") +
+            " tab? Repeat to confirm",
+          true,
+        );
+        this.confirmation = tab.id;
+        return;
+      }
+      this.message("");
       if (action === "copy") {
         const url = "tab" in selected ? selected.tab.url : selected.url;
         if (!navigator.clipboard || !url)

@@ -1,6 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { searchUrl, suggestSite } from "../src/sites.js";
+import { searchUrl, suggestSite, webUrl } from "../src/sites.js";
+
+test("only user input infers HTTPS, and @ is allowed outside the authority", () => {
+  const link = "Example.org:8080/@user?email=a@b.org";
+  assert.equal(webUrl(link), undefined);
+  assert.equal(
+    webUrl(link, true),
+    "https://example.org:8080/@user?email=a@b.org",
+  );
+  assert.equal(webUrl("HTTP://[::1]:80/path"), "http://[::1]/path");
+  for (const invalid of [
+    "https://@example.org",
+    "https://user:pass@example.org",
+    "https:///example.org",
+    "https://example.org\\@other.org",
+    "https://example.org/a\nb",
+    "javascript:alert(1)",
+    "example.org:65536",
+  ])
+    assert.equal(webUrl(invalid, true), undefined, invalid);
+});
 
 test("common prefixes work immediately and preserve punctuation in the new query", () => {
   for (const [prefix, name, address] of [

@@ -14,19 +14,18 @@ const pickerUrl = runtime.getURL("picker.html");
 const frameUrl = runtime.getURL("frame.html");
 /** @type {Map<number, string>} One use, only while the user's invocation is mounting. */
 const pendingFrames = new Map();
-/** @type {Map<string, string>} */
+/** @type {Map<string, {query: string, timer: number}>} */
 const setupQueries = new Map();
 
 /** @param {chrome.tabs.Tab} tab */
-function isPicker(tab) {
-  return tab.url === pickerUrl || tab.url?.startsWith(pickerUrl + "?");
+function pickerAddress(tab) {
+  const url = tab.url || tab.pendingUrl;
+  if (url === pickerUrl || url?.startsWith(pickerUrl + "?")) return url;
 }
 
-/** @param {number} id @param {string} [token] */
-function toggle(id, token) {
-  return tabs
-    .sendMessage(id, { type: TOGGLE, token }, { frameId: 0 })
-    .catch(() => undefined);
+/** @param {number} id @param {object} message */
+function sendToHost(id, message) {
+  return tabs.sendMessage(id, message, { frameId: 0 }).catch(() => undefined);
 }
 
 /** @param {chrome.tabs.Tab} [tab] */
@@ -35,7 +34,7 @@ async function openPicker(tab) {
     tab ?? (await tabs.query({ active: true, currentWindow: true }))[0];
   const id = active?.id;
   if (id == null) return;
-  if (isPicker(active)) return tabs.remove(id);
+  if (pickerAddress(active)) return tabs.remove(id);
 
   const withHistory =
     !active.incognito &&
@@ -44,14 +43,15 @@ async function openPicker(tab) {
   if (token) pendingFrames.set(id, token);
 
   try {
-    let handled = await toggle(id, token);
+    const message = { type: TOGGLE, token };
+    let handled = await sendToHost(id, message);
     if (handled == null) {
       await api.scripting.executeScript({
         target: { tabId: id },
         files: ["content-script.js"],
         injectImmediately: true,
       });
-      handled = await toggle(id, token);
+      handled = await sendToHost(id, message);
     }
     if (handled) return;
   } catch {
@@ -64,9 +64,7 @@ async function openPicker(tab) {
 
 /** @param {number} id @param {string} token @param {boolean} open */
 function notifyHost(id, token, open) {
-  return tabs
-    .sendMessage(id, { type: FRAME_STATE, token, open }, { frameId: 0 })
-    .catch(() => {});
+  return sendToHost(id, { type: FRAME_STATE, token, open });
 }
 
 // The only web-accessible document is an inert shell until the extension
@@ -89,15 +87,16 @@ function connectHistoryFrame(port) {
     return;
   }
   pendingFrames.delete(id);
-  const search = new HistorySearch(api.history, () =>
+  /** @type {HistorySearch | undefined} */
+  let search = new HistorySearch(api.history, () =>
     port.postMessage({ type: "cleared" }),
   );
-  let enabled = true;
-  function disable() {
-    if (!enabled) return;
-    enabled = false;
+  function disable(notify = true) {
+    if (!search) return;
     search.dispose();
-    port.postMessage({ type: "disabled" });
+    search = undefined;
+    api.permissions.onRemoved.removeListener(onRemoved);
+    if (notify) port.postMessage({ type: "disabled" });
   }
   /** @param {chrome.permissions.Permissions} removed */
   const onRemoved = (removed) => {
@@ -105,17 +104,15 @@ function connectHistoryFrame(port) {
   };
   api.permissions.onRemoved.addListener(onRemoved);
   port.onDisconnect.addListener(() => {
-    if (enabled) search.dispose();
-    enabled = false;
-    api.permissions.onRemoved.removeListener(onRemoved);
+    disable(false);
     void notifyHost(id, token, false);
   });
   port.onMessage.addListener(({ type, query, revision }) => {
     if (type === "mounted") return void notifyHost(id, token, true);
-    if (!enabled) return;
+    if (!search) return;
     if (type === "disable") {
       const failed = () => {
-        if (enabled) port.postMessage({ type: "disable-error" });
+        if (search) port.postMessage({ type: "disable-error" });
       };
       void api.permissions
         .remove({ permissions: ["history"] })
@@ -139,6 +136,15 @@ function connectHistoryFrame(port) {
   port.postMessage({ type: "ready" });
 }
 
+/** @param {string} token */
+function takeSetupQuery(token) {
+  const setup = setupQueries.get(token);
+  if (!setup) return;
+  clearTimeout(setup.timer);
+  setupQueries.delete(token);
+  return setup.query;
+}
+
 /** @param {number} id @param {string} [setupQuery] */
 async function openStandalone(id, setupQuery) {
   // Don't steal focus if the user switched tabs while injection was pending.
@@ -146,20 +152,23 @@ async function openStandalone(id, setupQuery) {
   if (!current.active) return;
   const url = new URL(pickerUrl);
   url.searchParams.set("origin", String(id));
-  if (setupQuery !== undefined) {
-    if (current.incognito)
-      throw new Error("History unavailable in private windows.");
-    // Hand the query to the new picker once, without putting it in a URL.
-    const token = crypto.randomUUID();
-    setupQueries.set(token, setupQuery);
-    setTimeout(() => setupQueries.delete(token), 15000);
-    url.searchParams.set("setup", token);
+  const create = () =>
+    tabs.create({ openerTabId: id, windowId: current.windowId, url: url.href });
+  if (setupQuery === undefined) return create();
+  if (current.incognito)
+    throw new Error("History unavailable in private windows.");
+
+  // Hand the query to the new picker once, without putting it in a URL.
+  const token = crypto.randomUUID();
+  url.searchParams.set("setup", token);
+  const timer = setTimeout(() => setupQueries.delete(token), 15000);
+  setupQueries.set(token, { query: setupQuery, timer });
+  try {
+    await create();
+  } catch (error) {
+    takeSetupQuery(token);
+    throw error;
   }
-  await tabs.create({
-    openerTabId: id,
-    windowId: current.windowId,
-    url: url.href,
-  });
 }
 
 /** @param {chrome.tabs.Tab} [tab] */
@@ -184,23 +193,22 @@ api.commands.onCommand.addListener((command, tab) => {
 async function runAction(action, tabId, incognito) {
   if (!Number.isInteger(tabId) || tabId < 0) throw new Error("Invalid tab.");
   const tab = await tabs.get(tabId);
-  if (tab.incognito !== incognito || isPicker(tab)) {
+  if (tab.incognito !== incognito || pickerAddress(tab)) {
     throw new Error("Tab is unavailable.");
   }
   switch (action) {
-    case "activate":
-      await tabs.update(tabId, { active: true });
-      await api.windows.update(tab.windowId, { focused: true });
-      break;
+    case "activate": {
+      const updated = await tabs.update(tabId, { active: true });
+      return api.windows.update(updated?.windowId ?? tab.windowId, {
+        focused: true,
+      });
+    }
     case "close":
-      await tabs.remove(tabId);
-      break;
+      return tabs.remove(tabId);
     case "pin":
-      await tabs.update(tabId, { pinned: !tab.pinned });
-      break;
+      return tabs.update(tabId, { pinned: !tab.pinned });
     case "mute":
-      await tabs.update(tabId, { muted: !tab.mutedInfo?.muted });
-      break;
+      return tabs.update(tabId, { muted: !tab.mutedInfo?.muted });
     default:
       throw new Error("Unknown tab action.");
   }
@@ -226,8 +234,7 @@ async function handleAction(message, source) {
     const url =
       action === "search" ? searchUrl(host, query) : webUrl(message.url);
     if (!url) throw new Error("Invalid web address.");
-    await tabs.create({ windowId: source.windowId, active: true, url });
-    return;
+    return tabs.create({ windowId: source.windowId, active: true, url });
   }
   return runAction(action, message.tabId, source.incognito);
 }
@@ -262,41 +269,39 @@ runtime.onMessage.addListener((message, sender, respond) => {
  * @param {chrome.tabs.Tab} source
  */
 function snapshot(all, source) {
-  const params =
-    source.active && isPicker(source) && source.url
-      ? new URL(source.url).searchParams
-      : undefined;
-  const origin = Number(params?.get("origin"));
+  const address = source.active && pickerAddress(source);
+  const params = address ? new URL(address).searchParams : undefined;
+  const origin = Number(params?.get("origin") ?? -1);
   const token = params?.get("setup");
-  const setupQuery =
-    token && !source.incognito ? setupQueries.get(token) : undefined;
-  if (token) setupQueries.delete(token);
+  const rows = [];
+  for (const tab of all) {
+    if (
+      tab.id == null ||
+      tab.id < 0 ||
+      tab.incognito !== source.incognito ||
+      pickerAddress(tab)
+    )
+      continue;
+    rows.push({
+      id: tab.id,
+      windowId: tab.windowId,
+      index: tab.index,
+      lastAccessed: tab.lastAccessed,
+      title: tab.title || "",
+      url: tab.url || tab.pendingUrl || "",
+      active:
+        tab.active || (tab.windowId === source.windowId && tab.id === origin),
+      pinned: tab.pinned,
+      audible: tab.audible,
+      mutedInfo: tab.mutedInfo?.muted ? { muted: true } : undefined,
+      discarded: tab.discarded,
+    });
+  }
   return {
     currentWindowId: source.windowId,
     incognito: source.incognito,
-    setupQuery,
-    tabs: all
-      .filter(
-        (tab) =>
-          tab.id != null &&
-          tab.id >= 0 &&
-          !isPicker(tab) &&
-          tab.incognito === source.incognito,
-      )
-      .map((tab) => ({
-        id: tab.id,
-        windowId: tab.windowId,
-        index: tab.index,
-        lastAccessed: tab.lastAccessed,
-        title: tab.title || "",
-        url: tab.url || tab.pendingUrl || "",
-        active:
-          tab.active || (tab.windowId === source.windowId && tab.id === origin),
-        pinned: tab.pinned,
-        audible: tab.audible,
-        mutedInfo: { muted: !!tab.mutedInfo?.muted },
-        discarded: tab.discarded,
-      })),
+    setupQuery: token && !source.incognito ? takeSetupQuery(token) : undefined,
+    tabs: rows,
   };
 }
 
@@ -304,40 +309,47 @@ runtime.onConnect.addListener((port) => {
   if (port.name === HISTORY_PORT) return connectHistoryFrame(port);
   if (port.name !== PICKER_PORT) return;
   const sourceId = port.sender?.tab?.id;
+  const incognito = port.sender?.tab?.incognito;
   if (sourceId == null || port.sender?.id !== runtime.id) {
     port.disconnect();
     return;
   }
 
   let closed = false;
-  let revision = 0;
+  let reading = false;
+  let changed = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
 
   async function refresh() {
     timer = undefined;
-    const request = ++revision;
-    let message;
+    reading = true;
+    changed = false;
+    let all;
     try {
-      const all = await tabs.query({});
-      if (closed || revision !== request) return;
-      const current = all.find((tab) => tab.id === sourceId);
-      if (!current) return;
-      message = snapshot(all, current);
+      all = await tabs.query({});
     } catch {
-      if (closed || revision !== request) return;
-      message = { error: "Cannot read open tabs. Reopen to retry." };
+      if (!closed)
+        port.postMessage({ error: "Cannot read open tabs. Reopen to retry." });
+      return;
+    } finally {
+      reading = false;
+      if (changed && !closed) scheduleRefresh();
     }
-    port.postMessage(message);
+    if (closed) return;
+    const current = all.find((tab) => tab.id === sourceId);
+    if (current) port.postMessage(snapshot(all, current));
   }
 
-  // Pinning, moving and loading a tab can each fire several related events.
+  // Collapse bursts into one read and at most one follow-up while it runs.
   function scheduleRefresh() {
-    timer ??= setTimeout(refresh, 35);
+    if (reading) changed = true;
+    else timer ??= setTimeout(refresh, 35);
   }
 
-  /** @param {number} id @param {chrome.tabs.OnUpdatedInfo} changes */
-  function onUpdated(id, changes) {
+  /** @param {number} id @param {chrome.tabs.OnUpdatedInfo} changes @param {chrome.tabs.Tab} tab */
+  function onUpdated(id, changes, tab) {
+    if (tab && tab.incognito !== incognito) return;
     if (
       "title" in changes ||
       "url" in changes ||

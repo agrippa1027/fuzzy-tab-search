@@ -18,6 +18,9 @@ test("only a real, unfiltered query looks up history", () => {
     "y",
     "🦊",
     '""',
+    '"   "',
+    '"  a  "',
+    '"   " 🦊',
     "@here",
     "you @PINNED",
     "@audio you",
@@ -171,6 +174,33 @@ test("read failures do not poison the next history search", async (t) => {
   t.mock.timers.tick(100);
   await flush();
   assert.equal(result[0].url, video.url);
+});
+
+test("a failed recent lookup after cancellation is retried on the next query", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reads = 0;
+  const history = new HistorySearch({
+    async search({ text }) {
+      if (text) return [];
+      if (++reads === 1) throw Error("Unavailable");
+      return [video];
+    },
+  });
+  history.request("or", "", assert.fail, assert.fail);
+  t.mock.timers.tick(100);
+  history.cancel();
+  await flush();
+  let rows;
+  history.request(
+    "orch",
+    "",
+    (matches) => (rows = matches),
+    () => {},
+  );
+  t.mock.timers.tick(100);
+  await flush();
+  assert.equal(reads, 2);
+  assert.equal(rows[0].url, video.url);
 });
 
 test("history arrives below all matching tabs without moving the selection", () => {

@@ -1,15 +1,18 @@
 import { matchPage, parse } from "./search.js";
 import { webUrl } from "./sites.js";
 
-/** @typedef {{kind: "history" | "link", url: string, title: string, lastVisitTime?: number, titleMatches: number[], urlMatches: number[]}} LinkResult */
+/** @typedef {{kind: "history" | "link", url: string, title: string, lastVisitTime?: number, titleMatches: readonly number[], urlMatches: readonly number[]}} LinkResult */
 
 /** @param {string} query @param {string} scope */
 export function historyQuery(query, scope) {
-  if (scope || query.length > 512) return;
+  if (scope || query.length < 2 || query.length > 512) return;
+  // Quoted spaces must never turn into an unbounded search for empty text.
+  const text = query.replaceAll('"', "").trim();
+  if (!/\S.*\S/u.test(text)) return;
   const { terms, filters } = parse(query);
   if (filters.size || terms.reduce((n, term) => n + term.chars.length, 0) < 2)
     return;
-  return { text: query.replaceAll('"', "").trim(), terms };
+  return { text, terms };
 }
 
 /**
@@ -75,6 +78,22 @@ export class HistorySearch {
     this.pending = false;
   }
 
+  // Cache the bounded fuzzy search across queries. A failed read can settle
+  // after cancellation, even after a newer snapshot has replaced it.
+  recentPages() {
+    if (this.recent) return this.recent;
+    const pages = this.history.search({
+      text: "",
+      startTime: 0,
+      maxResults: 250,
+    });
+    this.recent = pages;
+    pages.catch(() => {
+      if (this.recent === pages) this.recent = undefined;
+    });
+    return pages;
+  }
+
   /**
    * @param {string} query @param {string} scope
    * @param {(matches: LinkResult[]) => void} success @param {() => void} failure
@@ -88,29 +107,20 @@ export class HistorySearch {
     this.timer = setTimeout(async () => {
       let matches;
       try {
-        // Native search finds older titles. A bounded recent set also covers
-        // fuzzy initials the browser's substring search wouldn't return.
-        this.recent ??= this.history.search({
-          text: "",
-          startTime: 0,
-          maxResults: 250,
-        });
-        const [older, recent] = await Promise.all([
+        const [recent, older] = await Promise.all([
+          this.recentPages(),
           this.history.search({
             text: request.text,
             startTime: 0,
-            // Omitting maxResults would silently truncate matches to 100.
-            // Request the full range of the API's signed integer field.
+            // Without a limit, the browser returns only the first 100 visits.
             maxResults: 0x7fffffff,
           }),
-          this.recent,
         ]);
         if (revision !== this.revision) return;
         matches = rank(older.concat(recent), request.terms);
       } catch {
         if (revision !== this.revision) return;
         this.pending = false;
-        this.recent = undefined;
         return failure();
       }
       this.pending = false;

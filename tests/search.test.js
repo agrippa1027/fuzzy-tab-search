@@ -157,6 +157,17 @@ test("highlight UTF-16 offsets for combining marks, precomposed accents and emoj
   assert.deepEqual(search("🦉"), []);
 });
 
+test("case-insensitive matching handles final sigma in either the query or title", () => {
+  const { search } = createIndex([{ title: "Αστέρι" }, { title: "ΟΣ" }], 1);
+  assert.deepEqual(search("ΑΣ")[0].titleMatches, [0, 1]);
+  assert.deepEqual(search("οσ")[0].titleMatches, [0, 1]);
+});
+
+test("folded syllables and repeated emoji map to unique UTF-16 highlights", () => {
+  const { search } = createIndex([{ title: "한글 🦊 Search" }], 1);
+  assert.deepEqual(search("글 🦊s 🦊")[0].titleMatches, [1, 3, 4, 6]);
+});
+
 test("the reverse pass can prefer a tighter match after a long gap", () => {
   const { search } = createIndex([{ title: "a very long abc" }], 1);
   assert.deepEqual(search("ac")[0].titleMatches, [12, 14]);

@@ -6,62 +6,44 @@ const extensionPage =
   location.protocol === "moz-extension:" ||
   location.protocol === "chrome-extension:";
 
-/** @type {TabSearchOverlay | FrameHost | undefined} */
-let overlay;
-
-/** @param {string} [token] */
-function toggle(token) {
-  if (overlay) return overlay.close();
-  if (!(document instanceof HTMLDocument) || !document.body) return false;
-  if (token) {
-    overlay = new FrameHost(() => {
-      overlay = undefined;
-    });
-    return overlay.open(token);
-  }
-
-  const picker = new TabSearchOverlay(
-    () => {
-      overlay = undefined;
-      if (extensionPage) window.close();
-    },
-    extensionPage
-      ? typeof browser !== "undefined"
-        ? browser
-        : chrome
-      : undefined,
-  );
-  picker.open();
-  overlay = picker;
-}
-
-// The same file also powers the extension page on restricted sites.
-if (extensionPage && location.pathname === "/frame.html") {
-  if (window !== window.top) {
-    const history = new FrameHistory(() => {
-      const picker = new TabSearchOverlay(
-        () => history.port.disconnect(),
-        undefined,
-        history,
-      );
-      picker.open();
-    });
-  }
-} else if (
-  extensionPage &&
-  window === window.top &&
-  location.pathname === "/picker.html"
-) {
-  document.documentElement.classList.add("standalone");
-  toggle();
-} else if (!extensionPage) {
-  // Two near-simultaneous commands can race before the first injection finishes.
+function install() {
+  // Two commands can race before the first injection finishes.
   const context =
     /** @type {typeof globalThis & { fuzzyTabSearchInstalled?: boolean }} */ (
       globalThis
     );
-  if (!context.fuzzyTabSearchInstalled) {
-    onToggle(toggle);
-    context.fuzzyTabSearchInstalled = true;
-  }
+  if (context.fuzzyTabSearchInstalled) return;
+
+  /** @type {TabSearchOverlay | FrameHost | undefined} */
+  let overlay;
+  const reset = () => {
+    overlay = undefined;
+  };
+  onToggle((token) => {
+    if (overlay) return overlay.close();
+    // The user may have switched tabs during injection.
+    if (document.hidden) return;
+    if (!(document instanceof HTMLDocument) || !document.body) return false;
+    if (token) {
+      overlay = new FrameHost(reset);
+      return overlay.open(token);
+    }
+    overlay = new TabSearchOverlay(reset);
+    overlay.open();
+  });
+  context.fuzzyTabSearchInstalled = true;
+}
+
+if (!extensionPage) {
+  install();
+} else if (location.pathname === "/frame.html" && window !== window.top) {
+  const history = new FrameHistory(() => {
+    new TabSearchOverlay(() => history.port.disconnect(), {
+      frameHistory: history,
+    }).open();
+  });
+} else if (location.pathname === "/picker.html" && window === window.top) {
+  document.documentElement.classList.add("standalone");
+  const extension = typeof browser !== "undefined" ? browser : chrome;
+  new TabSearchOverlay(() => window.close(), { extension }).open();
 }

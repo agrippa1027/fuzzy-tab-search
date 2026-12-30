@@ -2,10 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { suggestSite } from "../src/sites.js";
 import { FRAME_STATE, HISTORY_PORT } from "../src/message-types.js";
-import {
-  setImmediate as flush,
-  setTimeout as delay,
-} from "node:timers/promises";
+import { setImmediate as flush } from "node:timers/promises";
 
 function event() {
   const listeners = new Set();
@@ -210,22 +207,62 @@ test("actions target current IDs and windows, propagate stale tabs and reject pr
   await assert.rejects(picker.run("close", 7), /closed/);
 });
 
-test("coalesces tab events and detaches listeners on dismiss", async () => {
+test("activation follows the tab if it moves while being selected", async () => {
+  const { api, calls, connect } = await setup();
+  api.tabs.update = async () => ({ windowId: 6 });
+  const picker = connect();
+  await picker.run("activate", 10);
+  assert.deepEqual(calls, [["focus", 6, { focused: true }]]);
+  picker.disconnect();
+});
+
+test("coalesces relevant tab events and detaches listeners on dismiss", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { api, open, updates, connect } = await setup();
   const picker = connect();
   await flush();
+  api.tabs.onUpdated.emit(11, { title: "Private" }, open[2]);
+  api.tabs.onUpdated.emit(10, { status: "loading" }, open[1]);
+  t.mock.timers.tick(50);
+  await flush();
+  assert.equal(updates.length, 1);
+
   open[1].title = "Edited";
-  api.tabs.onUpdated.emit(10, { title: open[1].title });
+  api.tabs.onUpdated.emit(10, { title: open[1].title }, open[1]);
   api.tabs.onMoved.emit();
-  await delay(55);
+  t.mock.timers.tick(50);
+  await flush();
   assert.equal(updates.length, 2);
   assert.equal(updates[1].tabs[1].title, "Edited");
   api.tabs.onRemoved.emit();
   picker.disconnect();
   assert.equal(api.tabs.onUpdated.size(), 0);
   assert.equal(api.tabs.onMoved.size(), 0);
-  await delay(55);
+  t.mock.timers.tick(50);
+  await flush();
   assert.equal(updates.length, 2);
+});
+
+test("slow tab queries cannot overlap or starve the picker on busy pages", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { api, open, updates, connect } = await setup();
+  const reads = [];
+  api.tabs.query = () => new Promise((resolve) => reads.push(resolve));
+  const picker = connect();
+  for (let i = 0; i < 3; i++) {
+    api.tabs.onMoved.emit();
+    t.mock.timers.tick(50);
+  }
+  assert.equal(reads.length, 1);
+  reads[0](open);
+  await flush();
+  assert.equal(updates.length, 1);
+  t.mock.timers.tick(50);
+  assert.equal(reads.length, 2);
+  picker.disconnect();
+  reads[1](open);
+  await flush();
+  assert.equal(updates.length, 1);
 });
 
 test("resubscribes after worker suspension without leaking extra listeners", async () => {
@@ -417,9 +454,9 @@ test("only a single authorized extension frame can receive history for the invok
   assert.deepEqual(replies.at(-1), { type: "cleared" });
   api.permissions.onRemoved.emit({ permissions: ["history"] });
   assert.deepEqual(replies.at(-1), { type: "disabled" });
-  port.onDisconnect.emit();
   assert.equal(api.permissions.onRemoved.size(), 0);
   assert.equal(api.history.onVisitRemoved.size(), 0);
+  port.onDisconnect.emit();
   assert.deepEqual(calls, [true, false]);
 });
 
@@ -432,10 +469,35 @@ test("setup hands off the query once without embedding it in the picker URL", as
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].url.includes("orchid"), false);
   sender.tab = open.at(-1);
+  // Chrome can report a pending URL before the temporary tab commits.
+  sender.tab.pendingUrl = sender.tab.url;
+  delete sender.tab.url;
   const picker = connect();
   await flush();
   assert.equal(updates.at(-1).setupQuery, "orchid");
+  assert.deepEqual(
+    updates.at(-1).tabs.map(({ id }) => id),
+    [7, 10],
+  );
   api.runtime.suspend();
+  await flush();
+  assert.equal(updates.at(-1).setupQuery, undefined);
+  picker.disconnect();
+});
+
+test("failed setup immediately discards its pending query", async () => {
+  const { api, connect, open, sender, updates } = await setup();
+  let attemptedUrl;
+  api.tabs.create = async ({ url }) => {
+    attemptedUrl = url;
+    throw Error("Creation failed");
+  };
+  const original = connect();
+  await assert.rejects(original.setupHistory("orchid"), /Creation failed/);
+  original.disconnect();
+  sender.tab = { ...open[0], id: 12, url: attemptedUrl };
+  open.push(sender.tab);
+  const picker = connect();
   await flush();
   assert.equal(updates.at(-1).setupQuery, undefined);
   picker.disconnect();

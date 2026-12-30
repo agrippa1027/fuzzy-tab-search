@@ -7,8 +7,7 @@ const { runtime } = typeof browser !== "undefined" ? browser : chrome;
  * @param {(token?: string) => boolean | void | Promise<boolean>} callback
  */
 export function onToggle(callback) {
-  /** @type {Parameters<typeof runtime.onMessage.addListener>[0]} */
-  const listener = (message, sender, respond) => {
+  runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== runtime.id || message?.type !== TOGGLE) return;
     try {
       const result = callback(message.token);
@@ -21,9 +20,7 @@ export function onToggle(callback) {
       console.error("Could not mount Fuzzy Tab Search", error);
       respond(false);
     }
-  };
-  runtime.onMessage.addListener(listener);
-  return () => runtime.onMessage.removeListener(listener);
+  });
 }
 
 /**
