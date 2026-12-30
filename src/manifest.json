@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fuzzy Tab Search",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Find tabs and pages from your history, open links, or press Tab to search a site.",
   "permissions": ["tabs", "activeTab", "scripting", "storage"],
   "optional_permissions": ["history"],
