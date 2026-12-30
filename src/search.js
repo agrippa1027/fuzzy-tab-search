@@ -3,6 +3,15 @@
 /** @typedef {{ text: string, chars: string[], literal: boolean }} Term */
 
 const TITLE_BONUS = 8;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+const WORD_START = 8;
+const CONSECUTIVE = 10;
+// Initials can jump over a long word. Inside words allow short omissions
+// such as the three letters between the two f's in Firefox.
+const MAX_WORD_GAP = 24;
+const MAX_INNER_GAP = 3;
+// Limit alignment work on pathological repeated strings. Exact matches are unlimited.
+const MAX_ALIGNMENT_CELLS = 65536;
 /** @type {readonly number[]} Shared by fields with no highlights. */
 const NO_HIGHLIGHTS = Object.freeze([]);
 
@@ -28,8 +37,17 @@ function prepare(raw = "", isUrl = false) {
   const start = isUrl
     ? (/^(?:https?:\/\/)?(?:www\.)?/.exec(text)?.[0].length ?? 0)
     : 0;
+  // Preserve offsets into the full URL, including fragments after a query.
+  // Browser metadata such as ?client=firefox should not match ordinary words.
+  const query = isUrl ? text.search(/[?#]/) : -1;
+  let primary = text;
+  if (text[query] === "?") {
+    const hash = text.indexOf("#", query);
+    primary = text.slice(0, query);
+    if (hash !== -1) primary = primary.padEnd(hash) + text.slice(hash);
+  }
   if (text.length === raw.length && !/[\u0300-\u036f]/.test(raw))
-    return { raw, text, start };
+    return { raw, text, primary, start };
 
   /** @type {number[]} */
   const offsets = [];
@@ -41,78 +59,139 @@ function prepare(raw = "", isUrl = false) {
     offset += char.length;
   }
   offsets.push(offset);
-  return { raw, text, start, offsets };
+  return { raw, text, primary, start, offsets };
 }
 
 /** @typedef {ReturnType<typeof prepare>} Field */
 /** @typedef {{tab: Tab, duplicate: boolean, title?: Field, url?: Field}} Entry */
 
-/**
- * @param {Field} field
- * @param {Term} term
- */
-function match({ text, start, raw, offsets }, term) {
+/** @param {Field} field @param {Term} term @param {boolean} single */
+function match({ text, primary, start, raw, offsets }, term, single) {
   if (start && /^(?:https?:|www\.)/.test(term.text)) start = 0;
-  if (term.text.length > text.length - start) return;
+  if (!term.literal && !/[?&=]/.test(term.text)) text = primary;
+  const size = term.text.length;
+  if (size > text.length - start) return;
 
-  // Prefer whole fields, prefixes and word starts. Gap penalties are
-  // logarithmic so initials still work well across long words.
-  /** @param {number[]} positions */
-  function score(positions) {
-    const first = positions[0];
-    const span = positions[positions.length - 1] - first + 1;
-    let boundaries = 0;
-    for (const i of positions) {
-      const j = offsets?.[i] ?? i;
-      if (
-        i === start ||
-        !/[\p{L}\p{N}]/u.test(text[i - 1]) ||
-        (/[A-Z]/.test(raw[j]) && /[a-z]/.test(raw[j - 1]))
-      )
-        boundaries++;
+  /** @param {number} i */
+  const wordStart = (i) => i === start || !WORD_CHAR.test(text[i - 1]);
+  const first = text.indexOf(term.text, start);
+  if (first !== -1) {
+    // Prefer a standalone word over a prefix, then an interior substring.
+    // Only a single-term query can match the entire field.
+    let exact = first;
+    let score = -Infinity;
+    for (let i = first; i !== -1; i = text.indexOf(term.text, i + 1)) {
+      const prefix = wordStart(i);
+      const whole =
+        prefix && (i + size === text.length || !WORD_CHAR.test(text[i + size]));
+      const value =
+        26 +
+        (single && size === text.length - start ? 40 : 0) +
+        (i === start ? 8 : 0) +
+        (prefix ? 12 : 0) +
+        (whole ? 5 : 0) -
+        Math.log2(1 + i - start);
+      if (value > score) {
+        score = value;
+        exact = i;
+      }
+      if (whole || i === start) break;
     }
-    return (
-      (term.text.length === text.length - start ? 40 : 0) +
-      (first === start ? 8 : 0) +
-      (span === positions.length ? 30 : 0) +
-      (32 * boundaries) / positions.length -
-      5 * Math.log2(1 + span - positions.length) -
-      Math.log2(1 + first - start)
-    );
+    const positions = Array.from({ length: size }, (_, i) => exact + i);
+    return { positions, score };
   }
+  if (term.literal || term.chars.length === 1) return;
 
-  const exact = text.indexOf(term.text, start);
-  if (exact === -1 && (term.literal || term.chars.length === 1)) return;
-  const forward = new Array(term.text.length);
-  if (exact !== -1) {
-    for (let i = 0; i < forward.length; i++) forward[i] = exact + i;
-    return { positions: forward, score: score(forward) };
-  }
+  // CamelCase components work as initials (gh → GitHub), but "hub" in
+  // "GitHub" should not get the standalone word bonus of "Developer Hub".
+  return align(text, start, term, (i) => {
+    const j = offsets?.[i] ?? i;
+    return wordStart(i) || (/[A-Z]/.test(raw[j]) && /[a-z]/.test(raw[j - 1]));
+  });
+}
 
-  // A forward subsequence catches initials. A reverse pass from its end
-  // also finds the tighter match in e.g. "a very long abc" for "ac".
-  let offset = 0;
+/** @typedef {{ end: number, score: number, prev?: Cell }} Cell */
+
+/**
+ * @param {string} text @param {number} start @param {Term} term
+ * @param {(i: number) => boolean} wordStart
+ */
+function align(text, start, term, wordStart) {
+  // Quickly reject missing subsequences before allocating any alignment rows.
   let cursor = start;
   for (const char of term.chars) {
     const i = text.indexOf(char, cursor);
     if (i === -1) return;
-    forward[offset++] = i;
-    if (char.length === 2) forward[offset++] = i + 1;
     cursor = i + char.length;
   }
 
-  const tight = new Array(forward.length);
-  for (let i = term.chars.length - 1; i >= 0; i--) {
-    const char = term.chars[i];
-    cursor = text.lastIndexOf(char, cursor - char.length);
-    if (char.length === 2) tight[--offset] = cursor + 1;
-    tight[--offset] = cursor;
+  // Sparse, fzy-style dynamic programming. Each cell is the best alignment
+  // ending at this occurrence. Compare a consecutive match with the best
+  // earlier cell, charging one point per skipped character and a gap opening
+  // penalty unless the new run starts a word or CamelCase component.
+  /** @type {Cell[]} */
+  let previous = [];
+  let budget = MAX_ALIGNMENT_CELLS;
+  for (const char of term.chars) {
+    /** @type {Cell[]} */
+    const row = [];
+    let next = 0;
+    for (
+      let i = text.indexOf(char, previous[0]?.end ?? start);
+      i !== -1;
+      i = text.indexOf(char, i + char.length)
+    ) {
+      if (--budget < 0) return;
+      const boundary = wordStart(i);
+      const end = i + char.length;
+      if (!previous.length) {
+        row.push({
+          end,
+          score: (boundary ? WORD_START : 0) + (i === start ? 2 : 0),
+        });
+        continue;
+      }
+      // Only consider valid transitions. Rejecting a loose match after
+      // alignment could hide a tighter one ending at the same character.
+      while (next < previous.length && previous[next].end <= i) next++;
+      const limit = boundary ? MAX_WORD_GAP : MAX_INNER_GAP;
+      let score = -Infinity;
+      let prev;
+      for (let k = next - 1; k >= 0; k--) {
+        const cell = previous[k];
+        const gap = i - cell.end;
+        if (gap > limit) break;
+        const bonus = gap === 0 ? CONSECUTIVE : boundary ? WORD_START : -1;
+        const value = cell.score + bonus - gap;
+        // On ties keep the earliest highlight, e.g. the first r in Terrace.
+        if (value >= score) {
+          score = value;
+          prev = cell;
+        }
+      }
+      if (prev) row.push({ end, score, prev });
+    }
+    if (!row.length) return;
+    previous = row;
   }
-  const early = score(forward);
-  const compact = score(tight);
-  return compact > early
-    ? { positions: tight, score: compact }
-    : { positions: forward, score: early };
+
+  const best = previous.reduce((a, b) => (a.score >= b.score ? a : b));
+  // Every term must qualify independently. A strong term cannot rescue a
+  // second one whose matches are scattered across unrelated words.
+  if (best.score <= 0) return;
+  const positions = new Array(term.text.length);
+  let offset = positions.length;
+  let cell = best;
+  for (let i = term.chars.length - 1; i >= 0; i--) {
+    positions[--offset] = cell.end - 1;
+    if (term.chars[i].length === 2) positions[--offset] = cell.end - 2;
+    if (cell.prev) cell = cell.prev;
+  }
+  // Normalize to 30 points per term so long words don't dominate the query.
+  return {
+    positions,
+    score: (30 * best.score) / (CONSECUTIVE * term.chars.length),
+  };
 }
 
 /**
@@ -157,9 +236,10 @@ export function parse(query) {
 function matchFields(title, url, terms) {
   let score = 0;
   let titlePositions, urlPositions;
+  const single = terms.length === 1;
   for (const term of terms) {
-    const a = match(title, term);
-    const b = match(url, term);
+    const a = match(title, term, single);
+    const b = match(url, term, single);
     if (a && (!b || a.score + TITLE_BONUS >= b.score)) {
       score += a.score + TITLE_BONUS;
       if (titlePositions) titlePositions.push(...a.positions);
@@ -174,14 +254,18 @@ function matchFields(title, url, terms) {
   }
   return {
     score,
-    titleMatches: highlights(title, titlePositions, terms.length === 1),
-    urlMatches: highlights(url, urlPositions, terms.length === 1),
+    titleMatches: highlights(title, titlePositions, single),
+    urlMatches: highlights(url, urlPositions, single),
   };
 }
 
 /** @param {string | undefined} title @param {string} url @param {Term[]} terms */
 export function matchPage(title, url, terms) {
-  return matchFields(prepare(title), prepare(url, true), terms);
+  return matchFields(
+    prepare(title === url ? "" : title),
+    prepare(url, true),
+    terms,
+  );
 }
 
 /**
@@ -256,7 +340,7 @@ export function createIndex(tabs, currentWindowId) {
         });
         continue;
       }
-      entry.title ??= prepare(tab.title);
+      entry.title ??= prepare(tab.title === tab.url ? "" : tab.title);
       entry.url ??= prepare(tab.url, true);
       const matched = matchFields(entry.title, entry.url, terms);
       if (!matched) continue;

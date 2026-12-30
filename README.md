@@ -25,7 +25,9 @@ For live development, run `pnpm run watch` in another terminal. The Firefox runn
 
 ## Search
 
-Type initials or fragments in order. Each space-separated term can match the title or the URL. For example, `gh pull` can match **GitHub** in the URL and **Pull** in the title. Use double quotes for a contiguous phrase like `"pull request"`. Matching ignores case and common accents.
+Type initials or short fragments in order. Each space-separated term must match the title or URL. For example, `gh pull` can match **GitHub** in the URL and **Pull** in the title. The picker favors consecutive letters and word starts, so `nvim` finds **Neovim** and `vsc` finds **Visual Studio Code**. Matching ignores case and common accents.
+
+Use double quotes for a contiguous phrase like `"pull request"`. Ordinary words skip URL query parameters, so `firefox` won't match every search URL containing `?client=firefox`. To search parameters, quote the value or include the parameter name and equals sign, as in `client=firefox`.
 
 Combine the visible filters with any of these terms, such as `@here @pinned docs`.
 
@@ -44,7 +46,7 @@ In **All tabs**, paste a web address and press **Enter**. The picker switches to
 
 To find pages you’ve closed, click **History off** or press **Ctrl + ,**. Confirm access in the temporary setup tab. The browser remembers your choice. After setup the picker opens over your current page, with history in an isolated extension frame. Pages that block the picker still use a temporary tab. Use the same control to turn history off.
 
-Type `youtube` in **All tabs**. Matching open tabs appear first. Once you’ve entered at least two characters, scroll through all matching closed pages in the **History** section below them, newest visit first. Use **↑ / ↓** or **PgUp / PgDn** to move between results and **Enter** to switch tabs or reopen a page. Press **→** at the end of the query to edit the selected history URL first. **Ctrl Y** copies the selected URL.
+Type `youtube` in **All tabs**. Matching open tabs appear first. Once you’ve entered at least two characters, the **History** section below them shows the best matches first. Ties go to the most recent visit. Use **↑ / ↓** or **PgUp / PgDn** to move between results and **Enter** to switch tabs or reopen a page. Press **→** at the end of the query to edit the selected history URL first. **Ctrl Y** copies the selected URL.
 
 Type `@history youtube` to see the same history matches without the open tabs. The picker keeps its height as you type.
 

@@ -168,7 +168,63 @@ test("folded syllables and repeated emoji map to unique UTF-16 highlights", () =
   assert.deepEqual(search("글 🦊s 🦊")[0].titleMatches, [1, 3, 4, 6]);
 });
 
-test("the reverse pass can prefer a tighter match after a long gap", () => {
+test("prefer a tighter match after a long gap", () => {
   const { search } = createIndex([{ title: "a very long abc" }], 1);
   assert.deepEqual(search("ac")[0].titleMatches, [12, 14]);
+});
+
+test("look past the first subsequence for a better alignment", () => {
+  const { search } = createIndex([{ title: "going home to GitHub" }], 1);
+  assert.deepEqual(search("gh")[0].titleMatches, [14, 17]);
+  const { search: exact } = createIndex([{ title: "legit GitHub" }], 1);
+  assert.deepEqual(exact("git")[0].titleMatches, [6, 7, 8]);
+  const { search: compact } = createIndex([{ title: "for Firefox" }], 1);
+  assert.deepEqual(compact("frfx")[0].titleMatches, [4, 6, 8, 10]);
+});
+
+test("keep compact fragments and initials, reject scattered letters for each term", () => {
+  const { search } = createIndex(
+    [
+      { id: 1, title: "Neovim" },
+      { id: 2, title: "Firefox Developer Dashboard" },
+      { id: 3, title: "Firefox — indesign craft - Google Search" },
+      { id: 4, title: "Keyboard tab switcher for Firefox" },
+      { id: 5, title: "Firefox", url: "https://example.org/dashboard" },
+      { id: 6, title: "Firefox designcraft-0.23.3-macos-aarch64.dmg" },
+      { id: 7, title: "Downloads Search for Firefox" },
+    ],
+    1,
+  );
+  assert.deepEqual(search("nvim")[0].titleMatches, [0, 3, 4, 5]);
+  assert.deepEqual(search("fdd")[0].titleMatches, [0, 8, 18]);
+  assert.deepEqual(ids(search("firefox dash")), [2, 5]);
+  assert.deepEqual(ids(search("frfx dash")), [2, 5]);
+});
+
+test("query parameters need an explicit search, even when the URL doubles as a title", () => {
+  const url = "https://example.org/dashboard?client=firefox-b-d";
+  const { search } = createIndex(
+    [
+      { id: 1, title: "Dashboard", url },
+      { id: 2, title: url, url },
+    ],
+    1,
+  );
+  assert.deepEqual(search("firefox dash"), []);
+  assert.deepEqual(ids(search('"firefox" dash')), [1, 2]);
+  assert.deepEqual(ids(search("client=firefox")), [1, 2]);
+  assert.deepEqual(ids(search("example dash")), [1, 2]);
+});
+
+test("keep URL fragment highlights at the original offsets after query parameters", () => {
+  const url = "https://example.org/?client=firefox#dashboard";
+  const { search } = createIndex([{ url }], 1);
+  const start = url.indexOf("dash");
+  assert.deepEqual(search("dash")[0].urlMatches, [
+    start,
+    start + 1,
+    start + 2,
+    start + 3,
+  ]);
+  assert.deepEqual(search("firefox"), []);
 });

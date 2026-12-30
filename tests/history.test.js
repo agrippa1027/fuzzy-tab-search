@@ -89,7 +89,7 @@ test("search includes older visits and fuzzy recent titles, dedupes URLs and ski
   assert.deepEqual(updates[2], []);
 });
 
-test("newest matching visits come first even when older titles match better", async (t) => {
+test("rank history by relevance, keeping the newest matching visit for each URL", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const exact = {
     ...video,
@@ -104,9 +104,14 @@ test("newest matching visits come first even when older titles match better", as
     url: "https://example.org/fuzzy",
     lastVisitTime: 400,
   };
+  const tie = {
+    ...exact,
+    url: "https://example.org/another",
+    lastVisitTime: 20,
+  };
   const history = new HistorySearch({
     async search({ text }) {
-      return text ? [exact, video] : [recent, fuzzy];
+      return text ? [exact, video, tie] : [recent, fuzzy];
     },
   });
   let rows;
@@ -115,12 +120,58 @@ test("newest matching visits come first even when older titles match better", as
   await flush();
   assert.deepEqual(
     rows.map((row) => row.title),
-    [fuzzy.title, recent.title, exact.title],
+    [tie.title, exact.title, recent.title, fuzzy.title],
   );
   assert.deepEqual(
     rows.map((row) => row.lastVisitTime),
-    [400, 300, 10],
+    [20, 10, 300, 400],
   );
+});
+
+test("older Firefox pages are reachable without matching unrelated recent searches", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hub = {
+    title: "Developer Hub :: Add-ons for Firefox",
+    url: "https://addons.mozilla.org/en-US/developers/",
+    lastVisitTime: 1,
+  };
+  const recent = [
+    {
+      title: "indesign open source alternative - Google Search",
+      url: "https://www.google.com/search?client=firefox-b-d&q=indesign",
+      lastVisitTime: 3,
+    },
+    {
+      title: "Keyboard tab switcher for Firefox",
+      url: "https://github.com/example/fuzzy-tab-search",
+      lastVisitTime: 2,
+    },
+    {
+      title: "Firefox – GitHub",
+      url: "https://github.com/example/firefox",
+      lastVisitTime: 4,
+    },
+  ];
+  const history = new HistorySearch({
+    async search({ text }) {
+      if (!text) return recent;
+      return text === "firefox hub" ? [hub] : [];
+    },
+  });
+  async function search(query) {
+    let rows;
+    history.request(query, "", (matches) => (rows = matches), assert.fail);
+    t.mock.timers.tick(100);
+    await flush();
+    return rows.map((row) => row.url);
+  }
+  assert.deepEqual(await search("firefox dash"), []);
+  // "hub" is a whole word in the older title and a substring in both newer hits.
+  assert.deepEqual(await search("firefox hub"), [
+    hub.url,
+    recent[2].url,
+    recent[1].url,
+  ]);
 });
 
 test("ignore late replies after a new query, entering a filter or dismissing the picker", async (t) => {

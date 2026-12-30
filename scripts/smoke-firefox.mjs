@@ -292,7 +292,26 @@ async function smoke(call, origin) {
       "document.activeElement.id === 'seed' && !document.querySelector('[data-fuzzy-tab-search]')",
     ),
   );
+  // The older title should beat a recent URL substring. A browser's client
+  // parameter should never turn the unrelated dashboard into a match.
+  await open("developers/", "tab");
+  await navigate(origin + "/github/firefox");
+  await navigate(origin + "/dashboard?client=firefox-b-d");
+  await closeAndReturn();
   await openHistoryOverlay();
+  for (const char of "firefox hub") await keys(char);
+  await waitForPicker(
+    '.history-group .row[aria-selected=true][aria-setsize="2"][aria-label*="Developer Hub"]',
+  );
+  await keys("\ue009", "u");
+  for (const char of "firefox dash") await keys(char);
+  const empty = await waitForPicker(".empty:not([hidden]) strong");
+  await waitFor(
+    "no incidental history matches",
+    async () =>
+      (await call("WebDriver:GetElementText", { id: empty })) === "No matches",
+  );
+  await keys("\ue009", "u");
   for (const char of "orchid") await keys(char);
   await waitForPicker('.row[aria-selected=true][aria-label*="Orchid Terrace"]');
   await keys(enter).catch((error) => {
@@ -450,11 +469,13 @@ const pages = createServer((request, response) => {
     ? "Terracotta playlist " + request.url.split("/").at(-1) + " - YouTube"
     : request.url === "/watch?v=42"
       ? "Orchid Terrace - YouTube"
-      : request.url === "/zanzibar"
-        ? "Zanzibar"
-        : request.url === "/origin"
-          ? "YouTube test tab"
-          : "Test page";
+      : request.url === "/developers/"
+        ? "Developer Hub :: Add-ons for Firefox"
+        : request.url === "/zanzibar"
+          ? "Zanzibar"
+          : request.url === "/origin"
+            ? "YouTube test tab"
+            : "Test page";
   response.end(
     `<!doctype html><title>${title}</title><input id="seed" autofocus>`,
   );

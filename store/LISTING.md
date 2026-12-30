@@ -12,7 +12,7 @@ Remember only a few letters? Type them in order. Search titles and URLs together
 
 - Use the arrow keys or Ctrl N and Ctrl P to move through results.
 - Paste a web link and press Enter to open it. An exact match switches to the existing tab.
-- Turn on optional history with Ctrl + comma. Scroll through matching closed pages below your open tabs, newest visit first. Type “@history youtube” to search only closed pages.
+- Turn on optional history with Ctrl + comma. Scroll through closed pages below your open tabs, best matches first. Type “@history youtube” to search only closed pages.
 - Choose a History result and press Enter to open it. Press Right Arrow at the end of the query to edit its URL first.
 - Type “you” or “goo” and press Tab to search YouTube or Google. Type your search and press Enter to open results in a new tab.
 - With no site suggestion, press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.

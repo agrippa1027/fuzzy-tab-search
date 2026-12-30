@@ -25,24 +25,29 @@ function rank(items, terms) {
   // the same page. Keep its newest matching visit, regardless of match score.
   items.sort((a, b) => (b.lastVisitTime ?? 0) - (a.lastVisitTime ?? 0));
   const seen = new Set();
-  /** @type {LinkResult[]} */
-  const matches = [];
+  /** @type {{score: number, result: LinkResult}[]} */
+  const ranked = [];
   for (const item of items) {
     const url = item.url && webUrl(item.url);
     if (!url || seen.has(url)) continue;
     const match = matchPage(item.title, url, terms);
     if (!match) continue;
     seen.add(url);
-    matches.push({
-      kind: "history",
-      titleMatches: match.titleMatches,
-      urlMatches: match.urlMatches,
-      url,
-      title: item.title || url,
-      lastVisitTime: item.lastVisitTime ?? 0,
+    ranked.push({
+      score: match.score,
+      result: {
+        kind: "history",
+        titleMatches: match.titleMatches,
+        urlMatches: match.urlMatches,
+        url,
+        title: item.title || url,
+        lastVisitTime: item.lastVisitTime ?? 0,
+      },
     });
   }
-  return matches;
+  // Stable sort preserves newest-first order for equally relevant pages.
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked.map(({ result }) => result);
 }
 
 // Runs in the background or the standalone extension page. Keep the raw
