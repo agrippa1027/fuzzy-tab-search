@@ -1,515 +1,392 @@
-// Run with pnpm run smoke:firefox. This creates a fresh, headless Firefox profile.
+// Run with pnpm run smoke:firefox. One fresh profile ties these scenarios together.
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import { connect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { cmd } from "web-ext";
+import { waitFor, withFirefox } from "./smoke/firefox.mjs";
+import { withFixtures } from "./smoke/fixtures.mjs";
+import { Key, PickerDriver } from "./smoke/picker.mjs";
 
-async function listen(server) {
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  return server.address().port;
-}
+const suggestionsButton = 'footer [data-action="suggestions"]';
+const selectedSuggestion =
+  "#site-suggestions [role=option][aria-selected=true]";
 
-// Firefox ships its own WebDriver endpoint. We issue one command at a time,
-// so each length-prefixed UTF-8 reply belongs to the preceding command.
-async function marionette(socket) {
-  socket.setTimeout(10000, () => socket.destroy(Error("WebDriver timeout")));
-  const chunks = socket[Symbol.asyncIterator]();
-  async function receive() {
-    let packet = Buffer.alloc(0);
-    while (true) {
-      const { value, done } = await chunks.next();
-      if (done) throw Error("Firefox disconnected");
-      packet = Buffer.concat([packet, value]);
-      const colon = packet.indexOf(":");
-      if (colon < 0) continue;
-      const size = Number(packet.subarray(0, colon));
-      if (packet.length === colon + 1 + size) {
-        return JSON.parse(packet.subarray(colon + 1));
-      }
-    }
-  }
-  await receive(); // protocol greeting
-  let id = 0;
-  return async (method, params = {}) => {
-    const body = JSON.stringify([0, ++id, method, params]);
-    socket.write(Buffer.byteLength(body) + ":" + body);
-    const [, , error, response] = await receive();
-    if (error) throw Error(method + ": " + error.message);
-    // A script interrupted by a navigation can return { value: null }.
-    // Let waitFor retry instead of treating the response wrapper as success.
-    return response?.value === undefined ? response : response.value;
-  };
-}
-
-async function waitFor(description, test) {
-  const end = Date.now() + 5000;
-  do {
-    if (await test()) return;
-    await delay(40);
-  } while (Date.now() < end);
-  throw Error("Timed out waiting for " + description);
-}
-
-async function smoke(call, origin) {
-  const read = (expression) =>
-    call("WebDriver:ExecuteScript", {
-      script: "return " + expression,
-      args: [],
-    });
-  const switchTo = (handle, focus = true) =>
-    call("WebDriver:SwitchToWindow", { handle, focus });
-  const navigate = (url) => call("WebDriver:Navigate", { url });
-  const windows = () => call("WebDriver:GetWindowHandles");
-  const escape = "\ue00c",
-    tab = "\ue004",
-    enter = "\ue007";
-  const keys = (...values) =>
-    call("WebDriver:PerformActions", {
-      actions: [
-        {
-          type: "key",
-          id: "keyboard",
-          actions: [
-            ...values.map((value) => ({ type: "keyDown", value })),
-            ...values.reverse().map((value) => ({ type: "keyUp", value })),
-          ],
-        },
-      ],
-    });
-
-  // Only browser-level key presses invoke an extension command. All other
-  // keystrokes and observations are made inside the page.
-  async function toggle() {
-    await call("Marionette:SetContext", { value: "chrome" });
-    await keys("\ue009", "\ue008", "\ue00d"); // Control + Shift + Space, including macOS
-    await call("Marionette:SetContext", { value: "content" });
-  }
-
-  await call("WebDriver:NewSession", { capabilities: { alwaysMatch: {} } });
-  const first = await call("WebDriver:GetWindowHandle");
-  async function open(name, type) {
-    const { handle } = await call("WebDriver:NewWindow", { type });
-    await switchTo(handle);
-    await navigate(origin + "/" + name);
-    return handle;
-  }
-  // Source and target share a tab index in different windows. A more recent
-  // decoy ensures that selecting the target requires a real match.
-  const target = await open("zanzibar", "window");
-  const decoy = await open("decoy", "tab");
-  await switchTo(first);
-  await read("document.querySelector('input').focus()");
-  const focused = () => read("!document.hidden && document.hasFocus()");
-  const mounted =
-    "document.readyState === 'complete' && document.hasFocus() && " +
-    "document.activeElement.matches('div[data-fuzzy-tab-search]')";
-  await toggle();
-  await waitFor("picker focus", () => read(mounted));
-  await keys(escape);
-  await waitFor("restored page focus", () =>
-    read("document.activeElement.id === 'seed'"),
+async function checkFallback(ui, query, expectedTab) {
+  await ui.toggle();
+  const picker = await ui.newTab("restricted-page fallback");
+  await ui.waitForPickerFocus();
+  // Firefox can report focus before the new tab accepts keyboard input.
+  await ui.call("WebDriver:ExecuteAsyncScript", {
+    script:
+      "requestAnimationFrame(() => requestAnimationFrame(() => arguments[0](true)))",
+    args: [],
+  });
+  await ui.type(query);
+  await ui.dismissWith(query ? Key.enter : Key.escape);
+  await waitFor(
+    "temporary picker closing",
+    async () => !(await ui.windows()).includes(picker),
   );
+  await ui.switchTo(expectedTab, false);
+  await ui.call("WebDriver:ReleaseActions");
+  await ui.waitForFocus("correct tab after fallback");
+}
 
-  await toggle();
-  await waitFor("picker reopening", () => read(mounted));
-  for (const char of "znzbr") await keys(char);
-  await keys(enter);
-  // Observe the selected tab without activating it through WebDriver.
-  await switchTo(target, false);
-  await waitFor("switch to the fuzzy match", focused);
-  await navigate("about:addons");
-  const before = await windows();
-  async function checkFallback(query, expectedTab) {
-    await toggle();
-    await waitFor(
-      "restricted-page fallback",
-      async () => (await windows()).length > before.length,
-    );
-    const picker = (await windows()).find((id) => !before.includes(id));
-    await switchTo(picker, false);
-    await waitFor("extension picker focus", () => read(mounted));
-    // Firefox can report focus before the new tab accepts keyboard input.
-    await call("WebDriver:ExecuteAsyncScript", {
-      script:
-        "requestAnimationFrame(() => requestAnimationFrame(() => arguments[0](true)))",
-      args: [],
-    });
-    for (const char of query) await keys(char);
-    // Closing the picker on keydown can discard its context before keyup.
-    await keys(query ? enter : escape).catch((error) => {
-      if (!error.message.includes("BrowsingContext")) throw error;
-    });
-    await waitFor(
-      "temporary picker closing",
-      async () => !(await windows()).includes(picker),
-    );
-    await switchTo(expectedTab, false);
-    await call("WebDriver:ReleaseActions");
-    await waitFor("correct tab after fallback", focused);
-  }
-  await checkFallback("", target);
-  await checkFallback("dcy", decoy);
+async function checkTabSwitching(ui) {
+  const { target, decoy } = await ui.openWorkspace();
+  await ui.read("document.querySelector('input').focus()");
+  await ui.toggle();
+  await ui.waitForPickerFocus();
+  await ui.keys(Key.escape);
+  await ui.waitForPage("document.activeElement.id === 'seed'");
+
+  await ui.toggle();
+  await ui.waitForPickerFocus();
+  await ui.type("znzbr");
+  await ui.keys(Key.enter);
+  await ui.switchTo(target, false);
+  await ui.waitForFocus("switch to the fuzzy match");
+  await ui.navigate("about:addons");
+  await checkFallback(ui, "", target);
+  await checkFallback(ui, "dcy", decoy);
 
   // Enter still switches to the matching open tab before accepting a site.
-  await toggle();
-  await waitFor("picker with a matching YouTube tab", () => read(mounted));
-  for (const char of "you") await keys(char);
-  await keys(enter);
-  await switchTo(first, false);
-  await waitFor("switch to the existing tab", focused);
+  await ui.toggle();
+  await ui.waitForPickerFocus();
+  await ui.type("you");
+  await ui.keys(Key.enter);
+  await ui.switchTo(ui.first, false);
+  await ui.waitForFocus("switch to the existing tab");
+}
 
-  async function waitForPicker(selector) {
-    await waitFor("picker focus", () => read(mounted));
-    const element = await call("WebDriver:GetActiveElement");
-    const root = await call("WebDriver:GetShadowRoot", {
-      id: Object.values(element)[0],
-    });
-    let match;
-    await waitFor(selector, async () => {
-      const rows = await call("WebDriver:FindElementsFromShadowRoot", {
-        shadowRoot: Object.values(root)[0],
-        using: "css selector",
-        value: selector,
-      });
-      match = rows[0];
-      return !!match;
-    });
-    return Object.values(match)[0];
-  }
-  async function newTab(description) {
-    await waitFor(
-      description,
-      async () => (await windows()).length > before.length,
-    );
-    const handle = (await windows()).find((id) => !before.includes(id));
-    await switchTo(handle, false);
-    await call("WebDriver:ReleaseActions");
-    return handle;
-  }
-  async function closeAndReturn() {
-    await call("WebDriver:CloseWindow");
-    await switchTo(first);
-    await waitFor("focus after closing tab", focused);
-  }
+async function switchToOptions(ui) {
+  await ui.newTab("extension settings");
+  await ui.waitForPage(
+    "document.querySelector('button#history') && document.hasFocus()",
+  );
+}
 
-  async function openOptions() {
-    await toggle();
-    await waitForPicker(".row");
-    await keys("\ue009", "/");
-    await waitForPicker(".help-open");
-    await keys(enter);
-    await newTab("shortcut settings");
-    await waitFor("shortcut editor", () =>
-      read("!!document.querySelector('button#history') && document.hasFocus()"),
+async function saveOptions(ui) {
+  await ui.read("document.querySelector('#save').click()");
+  await ui.waitForPage(
+    "document.querySelector('#status').textContent.includes('Saved')",
+  );
+  await ui.closeAndReturn();
+}
+
+async function openOptionsFromHelp(ui) {
+  await ui.toggle();
+  await ui.find(".row");
+  await ui.keys(Key.ctrl, "/");
+  await ui.find(".help-open");
+  await ui.keys(Key.enter);
+  await switchToOptions(ui);
+}
+
+async function toggleSuggestions(ui, enabled) {
+  const waitForSetting = (checked) =>
+    ui.waitForPage(
+      `document.querySelector('#online-suggestions:enabled')?.checked === ${checked}`,
     );
-  }
-  async function saveOptions() {
-    await read("document.querySelector('#save').click()");
-    await waitFor("saved shortcuts", () =>
-      read("document.querySelector('#status').textContent.includes('Saved')"),
-    );
-    await closeAndReturn();
-  }
+  await waitForSetting(!enabled);
+  await ui.read("document.querySelector('#online-suggestions').focus()");
+  await ui.keys(Key.space); // A trusted Space authorizes the optional host.
+  await waitForSetting(enabled);
+}
+
+async function openGoogle(ui) {
+  await ui.toggle();
+  await ui.find(".row");
+  await ui.type("goo");
+  await ui.keys(Key.tab);
+}
+
+async function checkOptInAndShortcuts(ui, suggestionQueries) {
+  // Search terms must stay local until the user explicitly enables suggestions.
+  await openGoogle(ui);
+  const settings = await ui.find(suggestionsButton + ":not([hidden])");
+  assert.equal(
+    await ui.call("WebDriver:GetElementText", { id: settings }),
+    "Suggestions off",
+  );
+  await ui.type("private");
+  await delay(300); // Wait beyond the debounce window.
+  assert.deepEqual(suggestionQueries, []);
+  await ui.call("WebDriver:ElementClick", { id: settings });
+  await switchToOptions(ui);
+  await toggleSuggestions(ui, true);
+
   // Check duplicate rejection and use the new binding on the page, the
   // standalone setup tab and the embedded history picker.
-  await openOptions();
-  await read("document.querySelector('button#history').click()");
-  await keys("\ue009", "u");
-  assert.ok(await read("document.querySelector('#save').disabled"));
+  await ui.read("document.querySelector('button#history').click()");
+  await ui.keys(Key.ctrl, "u");
+  assert.ok(await ui.read("document.querySelector('#save').disabled"));
   assert.ok(
-    await read("document.querySelector('#clear').ariaInvalid === 'true'"),
+    await ui.read("document.querySelector('#clear').ariaInvalid === 'true'"),
   );
-  await read("document.querySelector('button#history').click()");
-  await keys("\ue009", "j");
-  await saveOptions();
+  await ui.read("document.querySelector('button#history').click()");
+  await ui.keys(Key.ctrl, "j");
+  await saveOptions(ui);
+}
 
+async function checkHistorySetup(ui, video) {
   // Visit a local video stand-in via a direct link, then close its tab.
-  const video = origin + "/watch?v=42";
-  await toggle();
-  await waitFor("link picker", () => read(mounted));
-  for (const char of video) await keys(char);
-  await keys(enter);
-  await newTab("direct link");
-  await waitFor("video title", () =>
-    read("document.title === 'Orchid Terrace - YouTube'"),
-  );
-  await closeAndReturn();
+  await ui.toggle();
+  await ui.waitForPickerFocus();
+  await ui.type(video);
+  await ui.keys(Key.enter);
+  await ui.newTab("direct link");
+  await ui.waitForPage("document.title === 'Orchid Terrace - YouTube'");
+  await ui.closeAndReturn();
 
-  await toggle();
-  await waitFor("tabs-only picker", () => read(mounted));
-  for (const char of "orchid") await keys(char);
-  await waitForPicker('nav .history[title*="Ctrl J"]');
-  await keys("\ue009", "j");
-  const setup = await newTab("history setup");
-  await waitForPicker(".setup:not([hidden])");
-  await waitForPicker('nav .history[title*="Ctrl J"]');
-  await keys(enter);
-  await waitForPicker(
+  await ui.toggle();
+  await ui.waitForPickerFocus();
+  await ui.type("orchid");
+  await ui.find('nav .history[title*="Ctrl J"]');
+  await ui.keys(Key.ctrl, "j");
+  const setup = await ui.newTab("history setup");
+  await ui.find(".setup:not([hidden])");
+  await ui.find('nav .history[title*="Ctrl J"]');
+  await ui.keys(Key.enter);
+  await ui.find(
     '.row[aria-selected=true][aria-label*="Orchid Terrace"][aria-label*="History"]',
   );
   // Tab still moves to This window, where history never appears.
-  await keys(tab);
-  await waitForPicker('[data-scope="@here"][aria-pressed=true]');
-  await waitForPicker(".empty:not([hidden])");
-  await keys("\ue008", tab);
-  await waitForPicker('.row[aria-selected=true][aria-label*="History"]');
+  await ui.keys(Key.tab);
+  await ui.find('[data-scope="@here"][aria-pressed=true]');
+  await ui.find(".empty:not([hidden])");
+  await ui.keys(Key.shift, Key.tab);
+  await ui.find('.row[aria-selected=true][aria-label*="History"]');
   // Edit the filled address to verify that Right arrow completed the URL.
-  await keys("\ue014");
-  await keys("7");
-  await keys(enter);
+  await ui.keys(Key.right);
+  await ui.keys("7");
+  await ui.keys(Key.enter);
   await waitFor(
     "setup picker closing",
-    async () => !(await windows()).includes(setup),
+    async () => !(await ui.windows()).includes(setup),
   );
-  await newTab("completed history link");
-  await waitFor(
-    "edited URL",
-    async () => (await call("WebDriver:GetCurrentURL")) === video + "7",
-  );
-  await closeAndReturn();
+  await ui.newTab("completed history link");
+  await ui.waitForURL(video + "7");
+  await ui.closeAndReturn();
+}
 
-  async function openHistoryOverlay() {
-    await toggle();
-    await waitForPicker("iframe");
-    assert.equal((await windows()).length, before.length);
-    assert.equal(await call("WebDriver:GetCurrentURL"), origin + "/origin");
-    await call("WebDriver:SwitchToFrame", { id: 0 });
-    await waitForPicker(".history[aria-pressed=true]");
-  }
+async function openHistoryOverlay(ui) {
+  await ui.toggle();
+  await ui.find("iframe");
+  assert.equal((await ui.windows()).length, ui.initialTabs.length);
+  assert.equal(await ui.call("WebDriver:GetCurrentURL"), ui.origin + "/origin");
+  await ui.call("WebDriver:SwitchToFrame", { id: 0 });
+  await ui.find(".history[aria-pressed=true]");
+}
+
+async function checkHistoryResults(ui, video) {
   // Dismissing the embedded picker should restore the page's focused input.
-  await read("document.querySelector('input').focus()");
-  await openHistoryOverlay();
-  await keys(escape).catch((error) => {
-    if (!error.message.includes("BrowsingContext")) throw error;
-  });
-  await switchTo(first);
-  await call("WebDriver:ReleaseActions");
-  await waitFor("restored focus after history", () =>
-    read(
-      "document.activeElement.id === 'seed' && !document.querySelector('[data-fuzzy-tab-search]')",
-    ),
+  await ui.read("document.querySelector('input').focus()");
+  await openHistoryOverlay(ui);
+  await ui.dismissWith(Key.escape);
+  await ui.switchTo(ui.first);
+  await ui.call("WebDriver:ReleaseActions");
+  await ui.waitForPage(
+    "document.activeElement.id === 'seed' && !document.querySelector('[data-fuzzy-tab-search]')",
   );
   // The older title should beat a recent URL substring. A browser's client
   // parameter should never turn the unrelated dashboard into a match.
-  await open("developers/", "tab");
-  await navigate(origin + "/github/firefox");
-  await navigate(origin + "/dashboard?client=firefox-b-d");
-  await closeAndReturn();
-  await openHistoryOverlay();
-  for (const char of "firefox hub") await keys(char);
-  await waitForPicker(
+  await ui.open("developers/");
+  await ui.navigate(ui.origin + "/github/firefox");
+  await ui.navigate(ui.origin + "/dashboard?client=firefox-b-d");
+  await ui.closeAndReturn();
+  await openHistoryOverlay(ui);
+  await ui.type("firefox hub");
+  await ui.find(
     '.history-group .row[aria-selected=true][aria-setsize="2"][aria-label*="Developer Hub"]',
   );
-  await keys("\ue009", "u");
-  for (const char of "firefox dash") await keys(char);
-  const empty = await waitForPicker(".empty:not([hidden]) strong");
+  await ui.keys(Key.ctrl, "u");
+  await ui.type("firefox dash");
+  const empty = await ui.find(".empty:not([hidden]) strong");
   await waitFor(
     "no incidental history matches",
     async () =>
-      (await call("WebDriver:GetElementText", { id: empty })) === "No matches",
+      (await ui.call("WebDriver:GetElementText", { id: empty })) ===
+      "No matches",
   );
-  await keys("\ue009", "u");
-  for (const char of "orchid") await keys(char);
-  await waitForPicker('.row[aria-selected=true][aria-label*="Orchid Terrace"]');
-  await keys(enter).catch((error) => {
-    if (!error.message.includes("BrowsingContext")) throw error;
-  });
-  await switchTo(first, false);
-  await newTab("closed page");
-  await waitFor(
-    "original video",
-    async () => (await call("WebDriver:GetCurrentURL")) === video,
-  );
-  await closeAndReturn();
+  await ui.keys(Key.ctrl, "u");
+  await ui.type("orchid");
+  await ui.find('.row[aria-selected=true][aria-label*="Orchid Terrace"]');
+  await ui.dismissWith(Key.enter);
+  await ui.switchTo(ui.first, false);
+  await ui.newTab("closed page");
+  await ui.waitForURL(video);
+  await ui.closeAndReturn();
+}
 
+async function checkHistoryList(ui) {
   // Force the history section to span several pages of the virtual list.
   const playlistSize = 30;
   const videoCount = playlistSize + 1; // Also includes Orchid Terrace.
-  await open("playlist/0", "tab");
+  await ui.open("playlist/0");
   for (let i = 1; i < playlistSize; i++) {
-    await navigate(origin + "/playlist/" + i);
-    await waitFor("playlist title", () =>
-      read("document.title.startsWith('Terracotta')"),
-    );
+    await ui.navigate(ui.origin + "/playlist/" + i);
+    await ui.waitForPage("document.title.startsWith('Terracotta')");
   }
-  await closeAndReturn();
-  await openHistoryOverlay();
-  const dialog = await waitForPicker("dialog");
-  const bounds = () => call("WebDriver:GetElementRect", { id: dialog });
-  const rect = async (selector) =>
-    call("WebDriver:GetElementRect", { id: await waitForPicker(selector) });
+  await ui.closeAndReturn();
+  await openHistoryOverlay(ui);
+
+  const dialog = await ui.find("dialog");
+  const bounds = () => ui.call("WebDriver:GetElementRect", { id: dialog });
   const initial = await bounds();
-  for (const char of "youtube") await keys(char);
-  const heading = await rect(".history-group:not([hidden]) #history-heading");
-  const openTab = await rect(
-    '[aria-label="Open tabs"] .row[aria-selected=true][aria-setsize="1"][aria-label*="YouTube test tab"]',
+  const selectedTab = '[aria-label="Open tabs"] .row[aria-selected=true]';
+  await ui.type("youtube");
+  const heading = await ui.rect(
+    ".history-group:not([hidden]) #history-heading",
   );
-  const closedPage = await rect(
+  const openTab = await ui.rect(
+    selectedTab + '[aria-setsize="1"][aria-label*="YouTube test tab"]',
+  );
+  const closedPage = await ui.rect(
     `.history-group .row[aria-posinset="1"][aria-setsize="${videoCount}"][aria-label*="History"]`,
   );
   assert.ok(openTab.y + openTab.height <= heading.y);
   assert.ok(heading.y + heading.height <= closedPage.y);
-  await keys("\ue015"); // Down skips the divider and selects the first closed page.
-  await waitForPicker(
-    '.history-group .row[aria-selected=true][aria-posinset="1"]',
-  );
-  await waitForPicker('.keys [data-action="complete"]:not([hidden])');
-  await keys("\ue013");
-  await waitForPicker('[aria-label="Open tabs"] .row[aria-selected=true]');
-  await waitForPicker('.keys [data-action="complete"][hidden]');
+  await ui.keys(Key.down); // Down skips the divider and selects the first closed page.
+  await ui.find('.history-group .row[aria-selected=true][aria-posinset="1"]');
+  await ui.find('.keys [data-action="complete"]:not([hidden])');
+  await ui.keys(Key.up);
+  await ui.find(selectedTab);
+  await ui.find('.keys [data-action="complete"][hidden]');
   // Scroll the combined list without changing the keyboard selection.
-  const list = await rect(".list");
-  await call("WebDriver:PerformActions", {
-    actions: [
-      {
-        type: "wheel",
-        id: "wheel",
-        actions: [
-          {
-            type: "scroll",
-            x: Math.floor(list.x + list.width / 2),
-            y: Math.floor(list.y + list.height / 2),
-            deltaX: 0,
-            deltaY: 2000,
-            duration: 100,
-          },
-        ],
-      },
-    ],
-  });
+  const list = await ui.rect(".list");
+  await ui.scroll(list, 2000);
   const lastRow = `.history-group .row[aria-posinset="${videoCount}"]`;
   await waitFor("last history result in view", async () => {
-    const last = await rect(lastRow);
+    const last = await ui.rect(lastRow);
     return last.y + last.height <= list.y + list.height;
   });
-  assert.equal((await rect("#history-heading")).y, list.y);
-  await waitForPicker('[aria-label="Open tabs"] .row[aria-selected=true]');
-  await keys("\ue013");
-  await waitForPicker(lastRow + "[aria-selected=true]");
-  await keys("\ue015");
-  assert.equal(
-    (await rect('[aria-label="Open tabs"] .row[aria-selected=true]')).y,
-    list.y,
-  );
+  assert.equal((await ui.rect("#history-heading")).y, list.y);
+  await ui.find(selectedTab);
+  await ui.keys(Key.up);
+  await ui.find(lastRow + "[aria-selected=true]");
+  await ui.keys(Key.down);
+  assert.equal((await ui.rect(selectedTab)).y, list.y);
   assert.deepEqual(await bounds(), initial);
-  await keys("\ue009", "u");
-  for (const char of "terracotta") await keys(char);
-  await waitForPicker(`.history-group .row[aria-setsize="${playlistSize}"]`);
-  assert.deepEqual(await bounds(), initial);
-  await keys("\ue009", "u");
-  for (const char of "@history youtube") await keys(char);
-  await waitForPicker(`.history-group .row[aria-setsize="${videoCount}"]`);
-  assert.deepEqual(await bounds(), initial);
-  await keys("\ue013"); // Up wraps to the last result and scrolls the list.
-  const last = await rect(lastRow + "[aria-selected=true]");
-  assert.equal((await rect("#history-heading")).y, list.y);
+  for (const [query, count] of [
+    ["terracotta", playlistSize],
+    ["@history youtube", videoCount],
+  ]) {
+    await ui.keys(Key.ctrl, "u");
+    await ui.type(query);
+    await ui.find(`.history-group .row[aria-setsize="${count}"]`);
+    assert.deepEqual(await bounds(), initial);
+  }
+  await ui.keys(Key.up); // Up wraps to the last result and scrolls the list.
+  const last = await ui.rect(lastRow + "[aria-selected=true]");
+  assert.equal((await ui.rect("#history-heading")).y, list.y);
   assert.ok(last.y + last.height <= list.y + list.height);
   assert.deepEqual(await bounds(), initial);
-  await keys("\ue009", "u");
-  for (const char of "you") await keys(char);
-  await waitForPicker("#suggestion:not([hidden])");
-  assert.deepEqual(await bounds(), initial);
-  await keys(tab);
-  await waitForPicker(".site-mode");
-  await keys(escape);
-  await waitForPicker("#suggestion:not([hidden])");
-  await waitForPicker('nav .history[title*="Ctrl J"]');
-  await keys("\ue009", "j");
-  await waitForPicker(".history[aria-pressed=false]");
-  await waitForPicker(".history-group[hidden]");
-  await keys(escape).catch((error) => {
-    if (!error.message.includes("BrowsingContext")) throw error;
-  });
-  await switchTo(first);
-  await waitFor("embedded picker closing", () =>
-    read("!document.querySelector('[data-fuzzy-tab-search]')"),
-  );
-  await call("WebDriver:ReleaseActions");
+}
 
-  await openOptions();
+async function checkYouTubeSuggestions(ui, suggestionQueries) {
+  // Continue in the embedded picker and preserve its height until site mode.
+  const initial = await ui.rect("dialog");
+  await ui.keys(Key.ctrl, "u");
+  await ui.type("you");
+  await ui.find("#suggestion:not([hidden])");
+  assert.deepEqual(await ui.rect("dialog"), initial);
+  await ui.keys(Key.tab);
+  await ui.find(".site-mode");
+  // Editing a YouTube suggestion inside the history frame keeps the picker open.
+  await ui.type("test mix");
+  await ui.find(selectedSuggestion + ":first-child");
+  const requests = suggestionQueries.length;
+  await ui.keys(Key.ctrl, "/");
+  await ui.find(".help-open");
+  await ui.keys(Key.escape);
+  await ui.find(selectedSuggestion + ":first-child");
+  assert.equal(suggestionQueries.length, requests);
+  // Existing matches stay available as the user types. Navigating a local
+  // result should suppress the queued refinement and keep the selection.
+  await ui.type(" l");
+  await ui.keys(Key.ctrl, "n");
+  await ui.find(selectedSuggestion + ":nth-child(2)");
+  await delay(250);
+  assert.ok(!suggestionQueries.includes("test mix l"));
+  await ui.keys(Key.right);
+  await ui.keys("!");
   assert.equal(
-    await read("document.querySelector('button#history').textContent"),
+    await ui.call("WebDriver:GetElementProperty", {
+      id: await ui.find("input.search"),
+      name: "value",
+    }),
+    "test mix live!",
+  );
+  await ui.keys(Key.escape);
+  await ui.find("#suggestion:not([hidden])");
+  await ui.find('nav .history[title*="Ctrl J"]');
+  await ui.keys(Key.ctrl, "j");
+  await ui.find(".history[aria-pressed=false]");
+  await ui.find(".history-group[hidden]");
+  await ui.dismissWith(Key.escape);
+  await ui.switchTo(ui.first);
+  await ui.waitForPage("!document.querySelector('[data-fuzzy-tab-search]')");
+  await ui.call("WebDriver:ReleaseActions");
+}
+
+async function checkShortcutReset(ui) {
+  await openOptionsFromHelp(ui);
+  assert.equal(
+    await ui.read("document.querySelector('button#history').textContent"),
     "Ctrl J",
   );
-  await read("document.querySelector('#reset').click()");
-  await saveOptions();
-
-  await toggle();
-  await waitForPicker('nav .history[title*="Ctrl ,"]');
-  await waitFor("site picker focus", () => read(mounted));
-  for (const char of "you") await keys(char);
-  await keys(tab);
-  await keys(enter); // Empty searches must keep the picker open.
-  await keys(escape);
-  await waitFor("return to the previous tab query", () => read(mounted));
-  await keys(tab);
-  for (const char of "test mix") await keys(char);
-  await keys(enter);
-  await waitFor(
-    "new search tab",
-    async () => (await windows()).length > before.length,
-  );
-  const result = (await windows()).find((id) => !before.includes(id));
-  await switchTo(result, false);
-  await waitFor(
-    "YouTube search URL",
-    async () =>
-      (await call("WebDriver:GetCurrentURL")) ===
-      "https://www.youtube.com/results?search_query=test+mix",
-  );
+  await ui.read("document.querySelector('#reset').click()");
+  await saveOptions(ui);
 }
 
-const pages = createServer((request, response) => {
-  response.setHeader("Content-Type", "text/html");
-  response.setHeader("Content-Security-Policy", "default-src 'none'");
-  const title = request.url.startsWith("/playlist/")
-    ? "Terracotta playlist " + request.url.split("/").at(-1) + " - YouTube"
-    : request.url === "/watch?v=42"
-      ? "Orchid Terrace - YouTube"
-      : request.url === "/developers/"
-        ? "Developer Hub :: Add-ons for Firefox"
-        : request.url === "/zanzibar"
-          ? "Zanzibar"
-          : request.url === "/origin"
-            ? "YouTube test tab"
-            : "Test page";
-  response.end(
-    `<!doctype html><title>${title}</title><input id="seed" autofocus>`,
-  );
-});
-// Reject HTTPS connections locally. Verify the destination without contacting
-// a search provider or depending on an internet connection.
-pages.on("connect", (_, socket) => socket.destroy());
-let runner, socket;
-try {
-  const origin = "http://127.0.0.1:" + (await listen(pages));
-  const probe = createServer();
-  const port = await listen(probe);
-  probe.close();
-  // Limit browser UI automation to this temporary, loopback-only test instance.
-  process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
-  runner = await cmd.run({
-    sourceDir: "dist/firefox",
-    args: ["-headless", "--marionette", "--remote-allow-system-access"],
-    pref: {
-      "marionette.port": port,
-      // Grant the requested optional permission in this disposable profile.
-      "extensions.webextOptionalPermissionPrompts": false,
-      "network.proxy.type": 1,
-      "network.proxy.ssl": "127.0.0.1",
-      "network.proxy.ssl_port": pages.address().port,
-    },
-    startUrl: origin + "/origin",
-    noReload: true,
-  });
-  socket = connect(port, "127.0.0.1");
-  await smoke(await marionette(socket), origin);
-  console.log("Firefox smoke test passed");
-} finally {
-  socket?.destroy();
-  await runner?.exit();
-  pages.close();
+async function checkGoogleSuggestions(ui) {
+  // Submit a spelling correction in the regular picker without filling first.
+  await openGoogle(ui);
+  await ui.find(suggestionsButton + '[data-enabled="true"]');
+  await ui.type("dokcer");
+  await ui.find(selectedSuggestion + ":first-child");
+  await ui.keys(Key.down);
+  await ui.find(selectedSuggestion + ":nth-child(2)");
+  await ui.keys(Key.enter);
+  await ui.newTab("Google search");
+  await ui.waitForURL("https://www.google.com/search?q=docker");
+  await ui.closeAndReturn();
 }
+
+async function checkOptOut(ui, suggestionQueries) {
+  await openOptionsFromHelp(ui);
+  await toggleSuggestions(ui, false);
+  await ui.closeAndReturn();
+  const beforeDisabledSearch = suggestionQueries.length;
+  await ui.toggle();
+  await ui.find('nav .history[title*="Ctrl ,"]');
+  await ui.type("you");
+  await ui.keys(Key.tab);
+  await ui.keys(Key.enter); // Empty searches must keep the picker open.
+  await ui.keys(Key.escape);
+  await ui.waitForPickerFocus();
+  await ui.keys(Key.tab);
+  await ui.type("test mix");
+  await delay(250);
+  assert.equal(suggestionQueries.length, beforeDisabledSearch);
+  await ui.keys(Key.enter);
+  await ui.newTab("new search tab");
+  await ui.waitForURL("https://www.youtube.com/results?search_query=test+mix");
+}
+
+await withFixtures((fixtures) =>
+  withFirefox(fixtures, async (call) => {
+    const { origin, suggestionQueries } = fixtures;
+    const ui = new PickerDriver(call, origin);
+    const video = origin + "/watch?v=42";
+    await checkTabSwitching(ui);
+    await checkOptInAndShortcuts(ui, suggestionQueries);
+    await checkHistorySetup(ui, video);
+    await checkHistoryResults(ui, video);
+    await checkHistoryList(ui);
+    await checkYouTubeSuggestions(ui, suggestionQueries);
+    await checkShortcutReset(ui);
+    await checkGoogleSuggestions(ui);
+    await checkOptOut(ui, suggestionQueries);
+  }),
+);
+console.log("Firefox smoke test passed");

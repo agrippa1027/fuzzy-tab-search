@@ -58,11 +58,26 @@ In **All tabs**, type `you`, press **Tab** when YouTube appears, type a query an
 
 Suggestions start after two letters. The built-in list includes Google, YouTube, Reddit, DuckDuckGo, Bing, Brave Search, GitHub, Wikipedia, Stack Overflow, Amazon and npm.
 
-For another site, type a full domain such as `example.org`. The **via Google** label means the picker will use Google's `site:` filter. Site suggestions come from the built-in list and typed domains. Only submitting a search sends the query to the named destination.
+For another site, type a full domain such as `example.org`. The **via Google** label means the picker will use Google's `site:` filter. Site names come from the built-in list and typed domains. By default, the query stays on your device until you submit it.
+
+### Google and YouTube search suggestions
+
+Type `goo` or `you`, press **Tab**, then click **Suggestions off**. In settings, check **Google and YouTube search suggestions** and allow access to `suggestqueries.google.com`. This change takes effect immediately. Reopen the picker to try it.
+
+With suggestions on, choosing Google or YouTube and typing at least two characters sends your partial query to Google, even if you never press Enter. Suggestions stay off in private windows, tab and history searches, other sites and searches marked **via Google**.
+
+Try `goo` → **Tab** → `docker`. Up to eight suggestions appear below your own query.
+
+- **Enter** searches exactly what you typed unless you select a suggestion.
+- **↓ / ↑** or **Ctrl N / Ctrl P** select a row. Press **Enter** or click a row to search.
+- **→** at the end fills the selected suggestion for editing. With your own query selected, it fills the first suggestion.
+- **Esc** returns to your previous tab search. Click **Suggestions on** to open settings and turn suggestions off.
+
+You can always submit immediately. If the suggestion service is slow or unavailable, searching still works.
 
 ## Keys
 
-Press **?** with an empty search and choose **Edit shortcuts** (Enter by default). You can also open the extension’s options from your browser. Select a shortcut, press the new keys, then choose **Save changes**. To swap two shortcuts, change both before saving. Use **Reset** for one action or **Reset all** for the whole picker.
+Press **?** with an empty search and choose **Settings & shortcuts** (Enter by default). You can also open the extension’s options from your browser. Select a shortcut, press the new keys, then choose **Save changes**. To swap two shortcuts, change both before saving. Use **Reset** for one action or **Reset all** for all shortcuts.
 
 Choose **Change in browser** to change the shortcut that opens the picker. Your browser manages that shortcut separately. Picker shortcuts are saved on this device and take effect the next time you open the picker.
 
@@ -74,7 +89,7 @@ Choose **Change in browser** to change the shortcut that opens the picker. Your 
 | Page Up / Page Down               | Move a page                                                                                                         |
 | Tab / Shift Tab                   | Tab accepts a suggested site when shown. Otherwise, cycle filters forward or backward                               |
 | Enter                             | Switch to the selected tab, open a link or history result, or submit a site search                                 |
-| → at the end of the query         | Fill in the selected history URL for editing                                                                       |
+| → at the end of the query         | Fill in a history URL or search suggestion for editing                                                             |
 | Ctrl ,                            | Turn history suggestions on or off in regular windows                                                              |
 | Ctrl S                            | Pin or unpin                                                                                                        |
 | Ctrl M                            | Mute or unmute                                                                                                      |
@@ -100,8 +115,9 @@ pnpm run build
 
 ### Development checks
 
-- `pnpm run check` runs strict type checking, Node tests, both builds and Firefox extension lint.
-- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests the browser shortcut, editing and resetting picker shortcuts, focus restoration, switching between windows, restricted pages, opening links, history autocomplete, filter cycling and YouTube search. It grants the optional permission in the test profile and blocks outbound HTTPS locally.
+- `pnpm run check` checks formatting, runs strict type checking and Node tests, builds both extensions and runs Firefox extension lint.
+- `pnpm run format` applies Prettier to the source, scripts, tests and build configuration.
+- `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests shortcuts, focus restoration, switching windows, restricted pages, links, history, filters and Google and YouTube suggestions. It grants optional permissions in the test profile, serves sample suggestions locally and blocks outbound HTTPS.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
 
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
@@ -110,13 +126,23 @@ Read the [privacy policy](PRIVACY.md) for details about tab access and local dat
 
 The picker is inspired by Telescope for Neovim and uses the Hubbamax colors and Maple Mono typography from [daily-log.nvim](https://github.com/agrippa1027/daily-log.nvim).
 
-The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. There is no persistent site access, remote favicon loading, telemetry or extension-managed search history. Private and regular tab lists stay separate.
+The extension uses `tabs` to read and manage open tabs. The toolbar button or keyboard command grants `activeTab` access and `scripting` injects the picker on demand. Only online suggestions request access to a specific host. There is no remote favicon loading, telemetry or extension-managed search history. Private and regular tab lists stay separate.
 
-- `src/background.js` targets stable tab IDs and subscribes to tab changes while the picker is open.
-- `src/messages.js` handles the connection and action responses. `src/index.js` mounts the same UI in the page or in a fallback extension tab.
-- `src/search.js` indexes each tab snapshot once. `src/navigation.js` keeps the selected tab stable as other tabs move or close.
-- `src/history.js` filters visits with the tab matcher, keeps the newest matching visit per URL and discards stale replies as the query changes.
-- `src/history-frame.js` mounts an extension frame on regular pages. The background checks the invoking tab and a one-use token before sending matched visits to the frame.
-- `src/sites.js` validates web links, matches site prefixes against the built-in list and builds search URLs.
-- `src/components/` renders a native modal dialog in a single closed shadow root. The list keeps only nearby rows and the active option mounted.
-- `src/manifest.json` is the Firefox source. Webpack generates a separate Chrome service worker manifest. Both builds have zero runtime package dependencies.
+### Repository structure
+
+| Directory | Responsibility |
+| --- | --- |
+| [src/core](src/core) | Query parsing, fuzzy matching, tab indexing, navigation, site URLs, shortcuts and history ranking. History reads use an injected API. |
+| [src/background](src/background) | Register browser listeners, launch the picker, authorize history frames, stream tab snapshots and validate actions. |
+| [src/messaging](src/messaging) | Define the messages shared across contexts, connect the picker and reconnect after worker suspension. |
+| [src/picker](src/picker) | Mount the dialog in a page, an isolated frame or a standalone tab. The overlay separates events, rendering, virtualized lists and history controls. |
+| [src/suggestions](src/suggestions) | Schedule and cache suggestions in the picker. Check consent and fetch predictions in the background. |
+| [src/options](src/options) | Configure browser shortcuts, picker keys and access to online suggestions. |
+| [tests](tests) | Unit tests by feature and integration tests using isolated browser APIs. |
+| [scripts](scripts) | Development launcher, headless Firefox checks and release packaging. |
+
+The three browser entry points are `background/index.js`, `picker/index.js` and `options/index.js` under `src/`. The [build configuration](webpack.config.js) uses [the Firefox manifest](src/manifest.json) to generate a second manifest for Chrome's service worker. Both builds have zero runtime package dependencies.
+
+The background registers listeners [synchronously](https://developer.chrome.com/docs/extensions/develop/migrate/to-service-workers#register-listeners-synchronously) so a suspended worker can wake up. It checks tab IDs and private-window boundaries before acting. The history frame must present a one-use token bound to the invoking tab.
+
+For Google and YouTube, the picker reuses matching suggestions immediately. It waits 40 ms with no matches or 140 ms with a preview, and starts requests at least 200 ms apart. Only the latest edit is queued. Each open picker keeps at most 32 replies in memory. The service is unofficial and can change independently of the extension.

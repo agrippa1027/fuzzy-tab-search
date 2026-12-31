@@ -1,6 +1,6 @@
 # Fuzzy Tab Search privacy policy
 
-Fuzzy Tab Search helps you find and manage tabs, reopen visited pages, open links and search sites. Matching and suggestions run on your device. The extension has no account system or server.
+Fuzzy Tab Search helps you find and manage tabs, reopen visited pages, open links and search sites. Tab matching, history and site name suggestions run on your device. Online search suggestions are optional and off by default. The extension has no account system or server.
 
 ## What the extension uses
 
@@ -14,15 +14,23 @@ The picker uses page titles, URLs and last visit times to suggest pages. It also
 
 Site suggestions use a built-in list and the domain you type, independently of history.
 
+### Optional Google and YouTube search suggestions
+
+If you turn on **Google and YouTube search suggestions** in settings and allow access to `suggestqueries.google.com`, the picker sends partial queries to Google for both services. Requests can start while you are still typing, once you select Google or YouTube and enter at least two characters. Google can receive text you later change, delete or never submit, including pasted text. Google's [privacy policy](https://policies.google.com/privacy) applies.
+
+Requests go directly to Google over HTTPS without cookies or a page referrer. Google receives your IP address, the query and the request parameters for the selected service. The extension does not include tab data or history results in these requests. It skips online suggestions in private windows, tab and history searches, other site searches and searches marked **via Google**.
+
+The picker keeps up to 32 sets of suggestions in memory until you close it or disable suggestions. Uncheck the setting at any time to stop requests, clear these suggestions and remove the optional site permission.
+
 ## What happens to that information
 
-The extension uses local browser storage to remember the picker shortcuts you change. These preferences stay in this browser profile. Saving **Reset all** removes them. The browser manages the shortcut that opens the picker.
+The extension uses local browser storage to remember the picker shortcuts you change and whether you enabled online suggestions. These preferences stay in this browser profile. Saving **Reset all** removes shortcut overrides. The browser manages the shortcut that opens the picker.
 
 The extension keeps its working list, suggestions and search text in memory while the picker is open. When you enable history from a web page, the extension holds your current query in memory for up to 15 seconds to pass it to the temporary picker. It does not save its own history, send data to the developer, sell data, or use analytics or advertising.
 
-Pasting a link or filling a history URL stays local. When you open a link or a history result, the browser visits that address and the destination receives the normal page request.
+Pasting a link in **All tabs** or filling a history URL stays local. When you open a link or a history result, the browser visits that address and the destination receives the normal page request.
 
-Typing and accepting a suggestion with **Tab** stay local. When you submit a site search with **Enter** or the search button, your browser opens the selected site's results page with your query. When the picker says **via Google**, the browser sends the chosen domain and query to Google for a site-restricted search. The destination's privacy policy applies, and your browser may record the results URL in its history.
+Typing a site name and accepting it with **Tab** stay local. When you submit a site search or click a suggested query, your browser opens the selected site's results page with that query. When the picker says **via Google**, the browser sends the chosen domain and query to Google for a site-restricted search. The destination's privacy policy applies, and your browser may record the results URL in its history.
 
 When you choose a tab action, your browser switches, pins, mutes or closes that tab as requested. When you choose **Copy URL**, the extension writes the selected address to your system clipboard. It never reads the clipboard. Your browser and operating system control any history or synchronization of browser actions and clipboard contents.
 

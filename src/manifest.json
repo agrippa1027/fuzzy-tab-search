@@ -5,6 +5,7 @@
   "description": "Find tabs and pages from your history, open links, or press Tab to search a site.",
   "permissions": ["tabs", "activeTab", "scripting", "storage"],
   "optional_permissions": ["history"],
+  "optional_host_permissions": ["https://suggestqueries.google.com/*"],
   "web_accessible_resources": [
     { "resources": ["frame.html"], "matches": ["<all_urls>"] }
   ],

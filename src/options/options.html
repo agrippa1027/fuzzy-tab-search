@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings · Fuzzy Tab Search</title>
+    <link rel="stylesheet" href="options.css" />
+    <script defer src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/32.png" width="24" height="24" alt="" /> Fuzzy Tab
+        Search
+      </header>
+      <h1>Settings</h1>
+      <section class="suggestions">
+        <label>
+          <input
+            id="online-suggestions"
+            type="checkbox"
+            aria-describedby="suggestions-description"
+            disabled
+          />
+          <strong>Google and YouTube search suggestions</strong>
+        </label>
+        <p id="suggestions-description">
+          When you search Google or YouTube, Google receives what you type after
+          two characters, even if you never submit the search. Tab searches stay
+          local. Suggestions are off in private windows.
+        </p>
+        <span id="suggestions-status" role="status"></span>
+      </section>
+      <h2>Keyboard shortcuts</h2>
+      <div class="launcher">
+        <strong>Open the picker</strong>
+        <kbd id="launcher"></kbd>
+        <button id="manage">Change in browser ↗</button>
+      </div>
+      <h3>Inside the picker</h3>
+      <p>
+        Select a shortcut and press new keys. Use Ctrl, Alt or Meta (⌘ on Mac)
+        with typing keys. Press Esc to cancel. Some combinations are reserved by
+        your browser or system.
+      </p>
+      <div id="actions"></div>
+      <p>
+        ↑ and ↓ always move through results. Esc goes back. With an empty
+        search, ? opens help.
+      </p>
+      <footer>
+        <button id="reset" disabled>Reset all</button>
+        <span id="status" role="status"></span>
+        <button id="save" disabled>Save changes</button>
+      </footer>
+    </main>
+  </body>
+</html>

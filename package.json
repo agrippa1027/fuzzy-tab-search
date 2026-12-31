@@ -9,12 +9,13 @@
   "scripts": {
     "build": "webpack",
     "release": "pnpm run check && node scripts/release.mjs",
-    "compile": "pnpm run build",
     "watch": "webpack --watch",
     "firefox": "pnpm run build && node scripts/firefox.mjs",
     "smoke:firefox": "pnpm run build && node scripts/smoke-firefox.mjs",
     "test": "node --test",
-    "check": "tsc -p jsconfig.json && pnpm test && pnpm run build && web-ext lint --source-dir dist/firefox"
+    "format": "prettier --write src scripts tests webpack.config.js jsconfig.json package.json",
+    "format:check": "prettier --check src scripts tests webpack.config.js jsconfig.json package.json",
+    "check": "pnpm run format:check && tsc -p jsconfig.json && pnpm test && pnpm run build && web-ext lint --source-dir dist/firefox"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.0",

@@ -24,15 +24,12 @@ function extensionAssets(target) {
         delete manifest.browser_specific_settings;
       }
       emit("manifest.json", JSON.stringify(manifest, null, 2));
-      emit("frame.html", read("picker.html"));
-      for (const name of [
-        "picker.html",
-        "options.html",
-        "options.css",
-        ...Object.values(manifest.icons),
-      ]) {
-        emit(name, read(name));
-      }
+      const picker = read("picker/picker.html");
+      emit("picker.html", picker);
+      emit("frame.html", picker);
+      emit("options.html", read("options/options.html"));
+      emit("options.css", read("options/options.css"));
+      for (const name of Object.values(manifest.icons)) emit(name, read(name));
     });
   };
 }
@@ -41,9 +38,9 @@ export default ["firefox", "chrome"].map((target) => ({
   name: target,
   mode: "production",
   entry: {
-    "content-script": "./src/index.js",
-    background: "./src/background.js",
-    options: "./src/options.js",
+    "content-script": "./src/picker/index.js",
+    background: "./src/background/index.js",
+    options: "./src/options/index.js",
   },
   devtool: false,
   module: {

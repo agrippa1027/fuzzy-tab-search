@@ -1,0 +1,227 @@
+<dialog aria-label="Fuzzy Tab Search">
+  <div class="prompt">
+    <button
+      class="target"
+      data-action="leave-site"
+      title="Back to tabs (Esc)"
+      hidden
+    >
+      <span data-icon="search"></span>
+      <span class="name"></span>
+      <span class="via" hidden>via Google</span>
+      <span data-icon="close"></span>
+    </button>
+    <div class="entry">
+      <input
+        class="search"
+        type="text"
+        role="combobox"
+        aria-label="Search tabs or paste a link"
+        aria-expanded="true"
+        aria-autocomplete="both"
+        aria-controls="results"
+        placeholder="Search tabs or paste a link…"
+        autocomplete="off"
+        autofocus
+        spellcheck="false"
+        autocorrect="off"
+        autocapitalize="off"
+        dir="auto"
+      />
+      <span class="completion" aria-hidden="true"></span>
+    </div>
+    <button id="suggestion" data-action="forward" aria-live="polite" hidden>
+      <kbd data-key="forward"></kbd>
+      <span class="name"></span>
+      <span class="via" hidden>via Google</span>
+    </button>
+    <div class="count" role="status"><strong></strong><span></span></div>
+    <button
+      data-action="dismiss"
+      aria-label="Dismiss"
+      title="Dismiss (Esc)"
+      data-icon="close"
+    ></button>
+  </div>
+  <section class="setup" hidden aria-labelledby="setup-title">
+    <h2 id="setup-title">Include browsing history?</h2>
+    <p>
+      See closed pages below your open tabs, best matches first. Type
+      <kbd>@history</kbd> to search closed pages only. Searches stay on your
+      device.
+    </p>
+    <button data-action="history">
+      <kbd data-key="activate"></kbd> Enable history
+    </button>
+    <button data-action="dismiss"><kbd>Esc</kbd> Skip</button>
+  </section>
+  <nav aria-label="Filter tabs">
+    <button data-scope="" aria-pressed="true">All tabs</button>
+    <button data-scope="@here">This window</button>
+    <button data-scope="@pinned">Pinned</button>
+    <button data-scope="@audio">Audio</button>
+    <button data-scope="@dupes">Duplicates</button>
+    <button class="cycle" data-action="forward">
+      <kbd data-key="forward"></kbd> cycle
+    </button>
+    <button class="history" data-action="history" aria-pressed="false" hidden>
+      <span data-icon="history"></span> History <span class="state">off</span>
+    </button>
+  </nav>
+  <div class="body">
+    <div class="list" role="listbox" id="results" aria-label="Search results">
+      <div class="rows"></div>
+      <div
+        class="history-group"
+        role="group"
+        aria-labelledby="history-heading"
+        hidden
+      >
+        <div id="history-heading">
+          <span data-icon="history"></span> History
+        </div>
+        <div class="rows"></div>
+      </div>
+    </div>
+    <div class="empty" role="status">
+      <strong>Reading tabs…</strong>
+      <button data-action="reset" hidden>Clear filters</button>
+    </div>
+    <div class="help" hidden>
+      <section>
+        <h2>Shortcuts</h2>
+        <dl>
+          <dt>
+            ↑ ↓ · <span data-key="previous"></span> /
+            <span data-key="next"></span>
+          </dt>
+          <dd>Move up or down</dd>
+          <dt>
+            <span data-key="page-up"></span> /
+            <span data-key="page-down"></span>
+          </dt>
+          <dd>Move a page</dd>
+          <dt>
+            <span data-key="forward"></span> / <span data-key="back"></span>
+          </dt>
+          <dd>Accept site or cycle filters</dd>
+          <dt data-key="activate"></dt>
+          <dd>Switch or open link</dd>
+          <dt><span data-key="complete"></span> at end</dt>
+          <dd>Fill selected history URL</dd>
+          <dt data-key="history"></dt>
+          <dd>Turn history on or off</dd>
+          <dt data-key="pin"></dt>
+          <dd>Pin or unpin</dd>
+          <dt data-key="mute"></dt>
+          <dd>Mute or unmute</dd>
+          <dt data-key="copy"></dt>
+          <dd>Copy URL</dd>
+          <dt data-key="close"></dt>
+          <dd>Close tab</dd>
+          <dt data-key="clear"></dt>
+          <dd>Clear search</dd>
+          <dt data-key="help"></dt>
+          <dd>Toggle help</dd>
+        </dl>
+        <h2>Search by title and URL</h2>
+        <dl>
+          <dt>gh pull</dt>
+          <dd>Match both terms</dd>
+          <dt>"pull request"</dt>
+          <dd>Exact phrase</dd>
+          <dt>Paste → <span data-key="activate"></span></dt>
+          <dd>Open a web link</dd>
+          <dt>@history video</dt>
+          <dd>Search closed pages only</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Search a site</h2>
+        <dl>
+          <dt>you → <span data-key="forward"></span></dt>
+          <dd>Search YouTube</dd>
+          <dt>goo → <span data-key="forward"></span></dt>
+          <dd>Search Google</dd>
+          <dt>Suggestions</dt>
+          <dd>Enable in settings for Google and YouTube</dd>
+          <dt><span data-key="complete"></span> at end</dt>
+          <dd>Fill a search suggestion</dd>
+          <dt>example.org → <span data-key="forward"></span></dt>
+          <dd>Search via Google</dd>
+          <dt data-key="activate"></dt>
+          <dd>Search in a new tab</dd>
+          <dt>Esc</dt>
+          <dd>Back to tabs</dd>
+        </dl>
+        <h2>Tab filters</h2>
+        <dl>
+          <dt>@here</dt>
+          <dd>This window</dd>
+          <dt>@pinned</dt>
+          <dd>Pinned tabs</dd>
+          <dt>@audio</dt>
+          <dd>Playing audio</dd>
+          <dt>@muted</dt>
+          <dd>Muted tabs</dd>
+          <dt>@sleeping</dt>
+          <dd>Unloaded tabs</dd>
+          <dt>@dupes</dt>
+          <dd>Same URL</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+  <div
+    id="site-suggestions"
+    role="listbox"
+    aria-label="Search suggestions"
+    hidden
+  ></div>
+  <div class="preview">
+    <span data-icon="link"></span>
+    <span class="url"></span>
+    <span class="location"></span>
+    <button data-action="pin" data-icon="pin"></button>
+    <button data-action="mute"></button>
+    <button data-action="copy" aria-label="Copy URL" data-icon="copy"></button>
+    <button
+      data-action="close"
+      aria-label="Close tab"
+      data-icon="close"
+    ></button>
+  </div>
+  <footer>
+    <div class="keys">
+      <span><kbd>↑ ↓</kbd> move</span>
+      <button data-action="activate">
+        <kbd data-key="activate"></kbd> <span>switch</span>
+      </button>
+      <button data-action="complete" hidden>
+        <kbd data-key="complete"></kbd> fill URL
+      </button>
+      <button data-action="close"><kbd data-key="close"></kbd> close</button>
+      <button data-action="copy"><kbd data-key="copy"></kbd> copy URL</button>
+    </div>
+    <button class="submit" data-action="activate">
+      <kbd data-key="activate"></kbd> search <span>in new tab</span>
+    </button>
+    <button class="fill-query" data-action="complete">
+      <kbd data-key="complete"></kbd> fill
+    </button>
+    <button
+      data-action="suggestions"
+      data-enabled="false"
+      title="Open settings for Google and YouTube suggestions"
+      hidden
+    >
+      Suggestions off
+    </button>
+    <button data-action="options">
+      <kbd data-key="activate"></kbd> Settings &amp; shortcuts
+    </button>
+    <span class="notice" role="status"></span>
+    <button data-action="help"><kbd>?</kbd> help</button>
+    <button data-action="dismiss"><kbd>Esc</kbd> <span>dismiss</span></button>
+  </footer>
+</dialog>
