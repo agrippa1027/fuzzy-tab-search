@@ -2,7 +2,7 @@
 
 The source archive contains the unbundled extension and its build configuration. Run these commands from the directory containing package.json.
 
-Use a Linux or macOS shell, Node.js 26.12.0 and pnpm 12.8.1. The release was built on macOS arm64. You can install Node.js from https://nodejs.org/dist/v26.12.0/ and pnpm from https://pnpm.io/installation using the version above. A network connection is needed to install the locked dependencies from the public package registry.
+Use a Linux or macOS shell, Node.js 26.12.0 and pnpm 12.8.1. GitHub Actions builds the release archives on Ubuntu 24.04 x64. You can install Node.js from https://nodejs.org/dist/v26.12.0/ and pnpm from https://pnpm.io/installation using the version above. A network connection is needed to install the locked dependencies from the public package registry.
 
 ```sh
 node --version

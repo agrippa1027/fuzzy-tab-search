@@ -120,6 +120,8 @@ pnpm run build
 - `pnpm run smoke:firefox` launches a disposable headless Firefox profile. It tests shortcuts, focus restoration, switching windows, restricted pages, links, history, filters and Google and YouTube suggestions. It grants optional permissions in the test profile, serves sample suggestions locally and blocks outbound HTTPS.
 - `pnpm run release` runs the checks and writes Firefox, Chrome and reviewer source ZIPs to `release/<version>/`. Install the `zip` and `unzip` command-line tools first.
 
+The [GitHub Actions walkthrough](docs/releases.md) covers the checks on pull requests, downloading the ZIPs and submitting updates to either store. Pushes to `main` never submit an update.
+
 Read the [privacy policy](PRIVACY.md) for details about tab access and local data handling.
 
 ## How it works
