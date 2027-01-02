@@ -9,6 +9,7 @@ export const Key = {
   tab: "\ue004",
   up: "\ue013",
   down: "\ue015",
+  left: "\ue012",
   right: "\ue014",
 };
 

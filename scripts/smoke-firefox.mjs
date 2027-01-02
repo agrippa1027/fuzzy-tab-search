@@ -34,7 +34,16 @@ async function checkTabSwitching(ui) {
   const { target, decoy } = await ui.openWorkspace();
   await ui.read("document.querySelector('input').focus()");
   await ui.toggle();
-  await ui.waitForPickerFocus();
+  await ui.find(".row");
+  // Without a completion, Tab keeps both the filter and input focus.
+  await ui.keys(Key.tab);
+  await ui.find('[data-scope=""][aria-pressed=true]');
+  await ui.keys(Key.shift, Key.tab);
+  await ui.find('[data-scope=""][aria-pressed=true]');
+  await ui.keys(Key.left);
+  await ui.find('[data-scope="@dupes"][aria-pressed=true]');
+  await ui.keys(Key.right);
+  await ui.find('[data-scope=""][aria-pressed=true]');
   await ui.keys(Key.escape);
   await ui.waitForPage("document.activeElement.id === 'seed'");
 
@@ -52,6 +61,15 @@ async function checkTabSwitching(ui) {
   await ui.toggle();
   await ui.waitForPickerFocus();
   await ui.type("you");
+  await ui.find("#suggestion:not([hidden])");
+  await ui.keys(Key.right);
+  await ui.find('[data-scope="@here"][aria-pressed=true]');
+  await ui.find("#suggestion[hidden]");
+  // Move through the text before crossing the left edge to return to All tabs.
+  for (let i = 0; i < 3; i++) await ui.keys(Key.left);
+  await ui.find('[data-scope="@here"][aria-pressed=true]');
+  await ui.keys(Key.left);
+  await ui.find("#suggestion:not([hidden])");
   await ui.keys(Key.enter);
   await ui.switchTo(ui.first, false);
   await ui.waitForFocus("switch to the existing tab");
@@ -162,14 +180,17 @@ async function checkHistorySetup(ui, video) {
   await ui.find(
     '.row[aria-selected=true][aria-label*="Orchid Terrace"][aria-label*="History"]',
   );
-  // Tab still moves to This window, where history never appears.
-  await ui.keys(Key.tab);
+  // Cycle through the filters, where history never appears.
+  await ui.keys(Key.right);
   await ui.find('[data-scope="@here"][aria-pressed=true]');
   await ui.find(".empty:not([hidden])");
-  await ui.keys(Key.shift, Key.tab);
+  for (const scope of ["@pinned", "@audio", "@dupes", ""]) {
+    await ui.keys(Key.right);
+    await ui.find(`[data-scope="${scope}"][aria-pressed=true]`);
+  }
   await ui.find('.row[aria-selected=true][aria-label*="History"]');
-  // Edit the filled address to verify that Right arrow completed the URL.
-  await ui.keys(Key.right);
+  // Edit the filled address to verify that Tab completed the URL.
+  await ui.keys(Key.tab);
   await ui.keys("7");
   await ui.keys(Key.enter);
   await waitFor(
@@ -260,9 +281,11 @@ async function checkHistoryList(ui) {
   assert.ok(heading.y + heading.height <= closedPage.y);
   await ui.keys(Key.down); // Down skips the divider and selects the first closed page.
   await ui.find('.history-group .row[aria-selected=true][aria-posinset="1"]');
+  await ui.find("#suggestion[hidden]");
   await ui.find('.keys [data-action="complete"]:not([hidden])');
   await ui.keys(Key.up);
   await ui.find(selectedTab);
+  await ui.find("#suggestion:not([hidden])");
   await ui.find('.keys [data-action="complete"][hidden]');
   // Scroll the combined list without changing the keyboard selection.
   const list = await ui.rect(".list");
@@ -304,6 +327,8 @@ async function checkYouTubeSuggestions(ui, suggestionQueries) {
   assert.deepEqual(await ui.rect("dialog"), initial);
   await ui.keys(Key.tab);
   await ui.find(".site-mode");
+  await ui.keys(Key.left);
+  await ui.find(".site-mode");
   // Editing a YouTube suggestion inside the history frame keeps the picker open.
   await ui.type("test mix");
   await ui.find(selectedSuggestion + ":first-child");
@@ -321,6 +346,8 @@ async function checkYouTubeSuggestions(ui, suggestionQueries) {
   await delay(250);
   assert.ok(!suggestionQueries.includes("test mix l"));
   await ui.keys(Key.right);
+  await ui.find(selectedSuggestion + ":nth-child(2)");
+  await ui.keys(Key.tab);
   await ui.keys("!");
   assert.equal(
     await ui.call("WebDriver:GetElementProperty", {
@@ -374,10 +401,11 @@ async function checkSiteSuggestions(ui) {
     await ui.find(suggestionsButton + '[data-enabled="true"]');
     await ui.type("dock");
     await ui.find(selectedSuggestion + ":first-child");
-    await ui.keys(Key.down);
+    await ui.keys(Key.tab);
     assert.equal(
-      await ui.call("WebDriver:GetElementText", {
-        id: await ui.find(selectedSuggestion + ":nth-child(2) .title"),
+      await ui.call("WebDriver:GetElementProperty", {
+        id: await ui.find("input.search"),
+        name: "value",
       }),
       expected,
     );

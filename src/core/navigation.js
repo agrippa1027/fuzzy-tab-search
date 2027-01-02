@@ -1,5 +1,5 @@
 import { createIndex } from "./search.js";
-import { webUrl } from "./sites.js";
+import { suggestSite, webUrl } from "./sites.js";
 
 /** @typedef {import("./history.js").LinkResult} LinkResult */
 /** @typedef {import("./search.js").Result | LinkResult} PickerResult */
@@ -25,9 +25,26 @@ export class Picker {
   /** @type {LinkResult[]} */
   history = [];
   pasted = false;
+  /** @type {string | undefined} */
+  chosenHistoryUrl;
+  /** @type {import("./sites.js").Site | undefined} */
+  suggestedSite;
 
   get selected() {
     return this.results[this.position];
+  }
+
+  get selectedHistory() {
+    const row = this.selected;
+    if (row && "kind" in row && row.kind === "history") return row;
+  }
+
+  get completion() {
+    // Only an explicit choice can replace a site hint with a history URL.
+    // A late history reply or a tab closing can also change the selected row.
+    const history = this.selectedHistory;
+    if (history && history.url === this.chosenHistoryUrl) return history;
+    return this.suggestedSite ?? history;
   }
 
   get historyOnly() {
@@ -133,6 +150,8 @@ export class Picker {
     this.query = query;
     this.scope = scope;
     this.pasted = pasted;
+    this.chosenHistoryUrl = undefined;
+    this.suggestedSite = scope ? undefined : suggestSite(query);
     this.directUrl = scope ? undefined : webUrl(query, true);
     this.history = [];
     this.primary = this.tabAndLinkMatches();
@@ -148,5 +167,6 @@ export class Picker {
       Math.abs(delta) === 1
         ? (this.position + delta + n) % n
         : Math.max(0, Math.min(n - 1, this.position + delta));
+    this.chosenHistoryUrl = this.selectedHistory?.url;
   }
 }

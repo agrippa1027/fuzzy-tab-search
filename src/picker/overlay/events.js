@@ -73,7 +73,7 @@ export function bindEvents(overlay) {
       if (!event.isTrusted || document.activeElement !== host) return;
       event.stopImmediatePropagation();
       const action = shortcut(event, input, !!view.target, view.controls);
-      // Keep focus in the search field if Tab was reassigned.
+      // Keep focus in the search field even when there is nothing to fill.
       if (
         event.key === "Tab" &&
         !event.isComposing &&

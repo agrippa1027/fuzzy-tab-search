@@ -1,5 +1,4 @@
 import { defaults, keyMap, readShortcuts } from "../../core/keyboard.js";
-import { suggestSite } from "../../core/sites.js";
 import { icon } from "../icons.js";
 import markup from "./template.html?raw";
 
@@ -56,7 +55,7 @@ export class PickerView {
     this.reset = this.el("[data-action=reset]");
     this.helpKey = this.el("footer [data-action=help] kbd");
     this.hint = this.el("#suggestion");
-    this.cycle = this.el(".cycle");
+    this.fillUrl = this.el(".keys [data-action=complete]");
     for (const el of dialog.querySelectorAll("[data-icon]")) {
       const name = /** @type {Parameters<typeof icon>[0]} */ (
         el.getAttribute("data-icon")
@@ -85,7 +84,10 @@ export class PickerView {
       );
       label.textContent = keys[action];
     }
-    this.cycle.title = `Cycle filters (${keys.forward} or ${keys.back})`;
+    this.el(".cycle [data-action=back]").title =
+      `Previous filter (${keys.back})`;
+    this.el(".cycle [data-action=forward]").title =
+      `Next filter (${keys.forward})`;
     this.el(".preview [data-action=copy]").title = `Copy URL (${keys.copy})`;
     this.el(".preview [data-action=close]").title = `Close tab (${keys.close})`;
   }
@@ -143,7 +145,6 @@ export class PickerView {
         this.keys.history,
       );
     this.reset.hidden = !scope && !query;
-    this.showHint(scope ? undefined : suggestSite(query));
   }
 
   /** @param {Site} [site] */
@@ -151,7 +152,6 @@ export class PickerView {
     if (this.siteHint?.host === site?.host) return;
     this.siteHint = site;
     this.hint.hidden = !site;
-    this.cycle.hidden = !!site;
     if (site) {
       this.el("#suggestion .name").textContent = "Search " + site.name;
       this.el("#suggestion .via").hidden = !site.viaGoogle;
@@ -178,7 +178,6 @@ export class PickerView {
       this.input.ariaLabel =
         "Search " + site.name + (site.viaGoogle ? " via Google" : "");
       this.helpKey.textContent = this.keys.help;
-      this.showHint();
     } else this.input.removeAttribute("maxlength");
     this.input.focus();
   }
@@ -218,20 +217,20 @@ export class PickerView {
 
   /** @param {Picker} picker @param {string} [completion] */
   renderCompletion(picker, completion) {
-    // A site hint always wins, even if history arrives after typing.
-    const { selected: row } = picker;
-    const site = this.siteHint;
+    const match = this.target ? undefined : picker.completion;
+    this.showHint(match && "host" in match ? match : undefined);
+    this.fillUrl.hidden = !match || !("url" in match);
     if (this.ghost.firstChild) this.ghost.replaceChildren();
     let candidates;
     if (this.target) {
       if (!completion) return;
       candidates = [completion];
-    } else if (site) candidates = [site.name, site.host];
-    else if (row && "kind" in row && row.kind === "history") {
+    } else if (match && "host" in match) candidates = [match.name, match.host];
+    else if (match) {
       candidates = [
-        row.title,
-        row.url,
-        row.url.replace(/^https?:\/\/(www\.)?/i, ""),
+        match.title,
+        match.url,
+        match.url.replace(/^https?:\/\/(www\.)?/i, ""),
       ];
     } else return;
     const typed = (

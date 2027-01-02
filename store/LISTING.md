@@ -10,15 +10,15 @@ Press Ctrl + Shift + Space to search your open tabs across windows. Press Enter 
 
 Remember only a few letters? Type them in order. Search titles and URLs together, put an exact phrase in quotes, or combine filters. For example, “@here @pinned docs” finds pinned documentation tabs in this window.
 
-- Use the arrow keys or Ctrl N and Ctrl P to move through results.
+- Use Up and Down or Ctrl N and Ctrl P to move through results.
 - Paste a web link and press Enter to open it. An exact match switches to the existing tab.
 - Turn on optional history with Ctrl + comma. Scroll through closed pages below your open tabs, best matches first. Type “@history youtube” to search only closed pages.
-- Choose a History result and press Enter to open it. Press Right Arrow at the end of the query to edit its URL first.
+- Choose a History result and press Enter to open it. Press Tab at the end of the query to edit its URL first.
 - Type “you” or “goo” and press Tab to search YouTube or Google. Type your search and press Enter to open results in a new tab.
-- With no site suggestion, press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
+- Press Left Arrow at the start of the search or Right Arrow at the end to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
 - Type @dupes to find copies of the same URL. Choose which one to keep and close the others individually.
 - Pin with Ctrl S, mute with Ctrl M, copy the selected URL with Ctrl Y or close the selected tab with Ctrl X.
-- Choose suggestions per site in settings. Get query predictions for Google, YouTube, DuckDuckGo and Bing, article titles for Wikipedia, package names for npm, public repositories for GitHub and tags for Stack Overflow. Use the arrows to choose a suggestion or press Right Arrow to fill it for editing.
+- Choose suggestions per site in settings. Get query predictions for Google, YouTube, DuckDuckGo and Bing, article titles for Wikipedia, package names for npm, public repositories for GitHub and tags for Stack Overflow. Use Up and Down to choose a suggestion and press Tab to fill it for editing.
 - Press ? in an empty search to see the shortcuts. Choose Settings & shortcuts to customize them.
 
 The picker opens over your current page. A temporary extension tab handles history setup and pages that block the picker. On a Mac, the keyboard shortcut uses Control (⌃).

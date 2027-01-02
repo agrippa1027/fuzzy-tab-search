@@ -101,8 +101,8 @@ export class TabSearchOverlay extends Modal {
 
   get completion() {
     if (this.view.target) return this.suggestions.completion;
-    const row = this.picker.selected;
-    if (row && "kind" in row && row.kind === "history") return row.url;
+    const match = this.picker.completion;
+    return match && "url" in match ? match.url : match;
   }
 
   /** @param {import("../../core/sites.js").Site} [site] */
@@ -193,12 +193,15 @@ export class TabSearchOverlay extends Modal {
       if (action === "page-up") help.scrollTop -= help.clientHeight;
       return;
     }
-    if (action === "complete" && this.completion) {
-      input.value = this.completion;
+    if (action === "complete") {
+      const completion = this.completion;
+      if (!completion) return;
+      if (typeof completion !== "string") return this.setSite(completion);
+      input.value = completion;
       return this.search();
     }
     if (target) {
-      if (action === "dismiss" || action === "leave-site" || action === "back")
+      if (action === "dismiss" || action === "leave-site")
         return this.setSite();
       if (action === "clear") {
         input.value = "";
@@ -210,8 +213,6 @@ export class TabSearchOverlay extends Modal {
         return void this.run("activate");
       return this.suggestions.move(action);
     }
-    if (action === "forward" && view.siteHint)
-      return this.setSite(view.siteHint);
     switch (action) {
       case "dismiss":
         return this.close();

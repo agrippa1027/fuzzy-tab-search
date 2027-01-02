@@ -29,6 +29,8 @@ Type initials or short fragments in order. Each space-separated term must match 
 
 Use double quotes for a contiguous phrase like `"pull request"`. Ordinary words skip URL query parameters, so `firefox` won't match every search URL containing `?client=firefox`. To search parameters, quote the value or include the parameter name and equals sign, as in `client=firefox`.
 
+With an empty search, press **←** or **→** to cycle through **All tabs**, **This window**, **Pinned**, **Audio** and **Duplicates**. Once you type, **←** switches filters only at the start of the text and **→** only at the end. Inside the text they move the cursor.
+
 Combine the visible filters with any of these terms, such as `@here @pinned docs`.
 
 | Filter      | Matches                                                 |
@@ -46,7 +48,7 @@ In **All tabs**, paste a web address and press **Enter**. The picker switches to
 
 To find pages you’ve closed, click **History off** or press **Ctrl + ,**. Confirm access in the temporary setup tab. The browser remembers your choice. After setup the picker opens over your current page, with history in an isolated extension frame. Pages that block the picker still use a temporary tab. Use the same control to turn history off.
 
-Type `youtube` in **All tabs**. Matching open tabs appear first. Once you’ve entered at least two characters, the **History** section below them shows the best matches first. Ties go to the most recent visit. Use **↑ / ↓** or **PgUp / PgDn** to move between results and **Enter** to switch tabs or reopen a page. Press **→** at the end of the query to edit the selected history URL first. **Ctrl Y** copies the selected URL.
+Type `youtube` in **All tabs**. Matching open tabs appear first. Once you’ve entered at least two characters, the **History** section below them shows the best matches first. Ties go to the most recent visit. Use **↑ / ↓** or **PgUp / PgDn** to move between results and **Enter** to switch tabs or reopen a page. Move to a history result and press **Tab** at the end of the query to edit its URL first. **Ctrl Y** copies the selected URL.
 
 Type `@history youtube` to see the same history matches without the open tabs. The picker keeps its height as you type.
 
@@ -83,7 +85,7 @@ Up to eight suggestions appear below your own query.
 
 - **Enter** searches exactly what you typed unless you select a suggestion.
 - **↓ / ↑** or **Ctrl N / Ctrl P** select a row. Press **Enter** or click a row to search.
-- **→** at the end fills the selected suggestion for editing. With your own query selected, it fills the first suggestion.
+- **Tab** at the end fills the selected suggestion for editing. With your own query selected, it fills the first suggestion.
 - **Esc** returns to your previous tab search. Click **Suggestions on** to open settings and turn suggestions off.
 
 You can always submit immediately. Searching still works if suggestions are slow or the provider limits requests. A selected suggestion becomes the search query for the chosen site.
@@ -100,9 +102,9 @@ Choose **Change in browser** to change the shortcut that opens the picker. Your 
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | ↑ / ↓ or Ctrl P / Ctrl N          | Move through results                                                                                                |
 | Page Up / Page Down               | Move a page                                                                                                         |
-| Tab / Shift Tab                   | Tab accepts a suggested site when shown. Otherwise, cycle filters forward or backward                               |
+| ← at the start / → at the end     | Cycle to the previous or next tab filter                                                                            |
 | Enter                             | Switch to the selected tab, open a link or history result, or submit a site search                                  |
-| → at the end of the query         | Fill in a history URL or search suggestion for editing                                                              |
+| Tab at the end of the query       | Accept the suggested site, fill in a history URL or complete a search suggestion                                    |
 | Ctrl ,                            | Turn history suggestions on or off in regular windows                                                               |
 | Ctrl S                            | Pin or unpin                                                                                                        |
 | Ctrl M                            | Mute or unmute                                                                                                      |

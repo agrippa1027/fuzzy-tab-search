@@ -73,7 +73,7 @@ export class SiteSuggestions {
     return this.list.children[this.position]?.id;
   }
 
-  // Enter preserves the typed query until navigation. Right can immediately
+  // Enter preserves the typed query until navigation. Tab can immediately
   // fill the first suggestion, even if it corrects a misspelling.
   get completion() {
     return this.items[this.position || 1];

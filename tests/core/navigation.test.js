@@ -90,6 +90,27 @@ const video = {
   lastVisitTime: 100,
 };
 
+test("site completion survives late history until a history row is chosen", () => {
+  const picker = new Picker();
+  const page = { kind: "history", ...video };
+  picker.search("you");
+  assert.equal(picker.completion.host, "youtube.com");
+  picker.setHistory([page]);
+  assert.equal(picker.completion.host, "youtube.com");
+  picker.move(1);
+  assert.equal(picker.completion, page);
+  picker.setHistory([{ ...page, url: page.url + "2" }]);
+  assert.equal(picker.completion.host, "youtube.com");
+  picker.search("you", "@here");
+  assert.equal(picker.completion, undefined);
+  picker.search("you", "");
+  assert.equal(picker.completion.host, "youtube.com");
+  picker.search("orchid");
+  assert.equal(picker.completion, undefined);
+  picker.setHistory([page]);
+  assert.equal(picker.completion, page);
+});
+
 test("history arrives below all matching tabs without moving the selection", () => {
   const picker = new Picker();
   const tabs = [
@@ -116,8 +137,10 @@ test("history arrives below all matching tabs without moving the selection", () 
   assert.deepEqual(picker.results, [...picker.primary, history]);
   picker.move(1);
   assert.equal(picker.selected, history);
+  assert.equal(picker.completion, history);
   picker.move(1);
   assert.equal(picker.selected.tab.id, 1);
+  assert.equal(picker.completion.host, "youtube.com");
   picker.move(-1);
   assert.equal(picker.selected, history);
   picker.move(-1);

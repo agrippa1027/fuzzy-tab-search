@@ -30,8 +30,8 @@
       />
       <span class="completion" aria-hidden="true"></span>
     </div>
-    <button id="suggestion" data-action="forward" aria-live="polite" hidden>
-      <kbd data-key="forward"></kbd>
+    <button id="suggestion" data-action="complete" aria-live="polite" hidden>
+      <kbd data-key="complete"></kbd>
       <span class="name"></span>
       <span class="via" hidden>via Google</span>
     </button>
@@ -61,9 +61,15 @@
     <button data-scope="@pinned">Pinned</button>
     <button data-scope="@audio">Audio</button>
     <button data-scope="@dupes">Duplicates</button>
-    <button class="cycle" data-action="forward">
-      <kbd data-key="forward"></kbd> cycle
-    </button>
+    <div class="cycle">
+      <button data-action="back" aria-label="Previous filter">
+        <kbd data-key="back"></kbd>
+      </button>
+      <button data-action="forward" aria-label="Next filter">
+        <kbd data-key="forward"></kbd>
+      </button>
+      cycle
+    </div>
     <button class="history" data-action="history" aria-pressed="false" hidden>
       <span data-icon="history"></span> History <span class="state">off</span>
     </button>
@@ -102,9 +108,9 @@
           </dt>
           <dd>Move a page</dd>
           <dt>
-            <span data-key="forward"></span> / <span data-key="back"></span>
+            <span data-key="back"></span> / <span data-key="forward"></span>
           </dt>
-          <dd>Accept site or cycle filters</dd>
+          <dd>Previous / next filter</dd>
           <dt data-key="activate"></dt>
           <dd>Switch or open link</dd>
           <dt><span data-key="complete"></span> at end</dt>
@@ -130,7 +136,7 @@
           <dd>Match both terms</dd>
           <dt>"pull request"</dt>
           <dd>Exact phrase</dd>
-          <dt>Paste → <span data-key="activate"></span></dt>
+          <dt>Paste then <span data-key="activate"></span></dt>
           <dd>Open a web link</dd>
           <dt>@history video</dt>
           <dd>Search closed pages only</dd>
@@ -139,15 +145,15 @@
       <section>
         <h2>Search a site</h2>
         <dl>
-          <dt>you → <span data-key="forward"></span></dt>
+          <dt>you then <span data-key="complete"></span></dt>
           <dd>Search YouTube</dd>
-          <dt>goo → <span data-key="forward"></span></dt>
+          <dt>goo then <span data-key="complete"></span></dt>
           <dd>Search Google</dd>
           <dt>Suggestions</dt>
           <dd>Choose sites in settings</dd>
           <dt><span data-key="complete"></span> at end</dt>
           <dd>Fill a search suggestion</dd>
-          <dt>example.org → <span data-key="forward"></span></dt>
+          <dt>example.org then <span data-key="complete"></span></dt>
           <dd>Search via Google</dd>
           <dt data-key="activate"></dt>
           <dd>Search in a new tab</dd>

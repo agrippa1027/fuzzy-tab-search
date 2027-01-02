@@ -3,10 +3,10 @@ export const defaults = {
   next: "Ctrl N",
   "page-up": "PageUp",
   "page-down": "PageDown",
-  forward: "Tab",
-  back: "Shift Tab",
+  forward: "→",
+  back: "←",
   activate: "Enter",
-  complete: "→",
+  complete: "Tab",
   history: "Ctrl ,",
   pin: "Ctrl S",
   mute: "Ctrl M",
@@ -25,27 +25,41 @@ export const actions = /** @type {Action[]} */ (Object.keys(defaults));
 const validKey =
   /^(?:Ctrl )?(?:Alt )?(?:Meta )?(?:Shift )?(?:[^\sa-z]|Space|Enter|Tab|PageUp|PageDown|Home|End|Backspace|Delete|F(?:[1-9]|1[0-2]))$/u;
 const bareKey =
-  /^(?:→|(?:Shift )?(?:Enter|Tab|PageUp|PageDown|F(?:[1-9]|1[0-2])))$/;
+  /^(?:[←→]|(?:Shift )?(?:Enter|Tab|PageUp|PageDown|F(?:[1-9]|1[0-2])))$/;
 
 /** @param {string} key */
 function allowed(key) {
   return /^(Ctrl|Alt|Meta) /.test(key) ? validKey.test(key) : bareKey.test(key);
 }
 
-/** @param {unknown} saved */
-export function readShortcuts(saved) {
-  if (!saved || typeof saved !== "object") return defaults;
-  const overrides = /** @type {Partial<Shortcuts>} */ (saved);
-  const keys = { ...defaults };
+/** @param {Partial<Shortcuts>} overrides @param {Shortcuts} base */
+function mergeShortcuts(overrides, base) {
+  const keys = { ...base };
   const used = new Set();
   for (const action of actions) {
-    const key = overrides[action] ?? defaults[action];
-    if (typeof key !== "string" || !allowed(key) || used.has(key))
-      return defaults;
+    const key = overrides[action] ?? base[action];
+    if (typeof key !== "string" || !allowed(key) || used.has(key)) return;
     keys[action] = key;
     used.add(key);
   }
   return keys;
+}
+
+/** @param {unknown} saved */
+export function readShortcuts(saved) {
+  if (!saved || typeof saved !== "object") return defaults;
+  const overrides = /** @type {Partial<Shortcuts>} */ (saved);
+  const keys = mergeShortcuts(overrides, defaults);
+  if (keys) return keys;
+
+  // Settings store only changes. A saved swap involving Tab or → can now
+  // collide with the other action's new default. Keep that swap intact.
+  if (overrides.forward === "Tab" || overrides.complete === "→")
+    return defaults;
+  return (
+    mergeShortcuts(overrides, { ...defaults, forward: "Tab", complete: "→" }) ??
+    defaults
+  );
 }
 
 /** @param {Shortcuts} keys */
@@ -118,13 +132,14 @@ export function shortcut(event, input, inSite = false, controls = standard) {
     if (controls.get(event.key) === original) return original;
   }
 
-  if (action === "complete" && input.readOnly) return;
-  if (
-    (name === "→" || action === "complete") &&
-    (input.selectionStart !== input.value.length ||
-      input.selectionEnd !== input.value.length)
-  )
+  if ((action === "forward" || action === "back") && (inSite || input.readOnly))
     return;
+  if (action === "complete" && input.readOnly) return;
+  // Let the input move the caret or collapse a selection before cycling filters.
+  if (name === "←" || name === "→" || action === "complete") {
+    const edge = name === "←" ? 0 : input.value.length;
+    if (input.selectionStart !== edge || input.selectionEnd !== edge) return;
+  }
   // A selection takes precedence over any binding on native Cut or Copy.
   if (
     /^(Ctrl|Meta) [XC]$/.test(name) &&

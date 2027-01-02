@@ -63,7 +63,7 @@ test("other domains explicitly use Google site search", () => {
   assert.equal(suggestSite("www.google.com").viaGoogle, false);
 });
 
-test("tab terms, filters and non-web URLs leave Tab available for filter cycling", () => {
+test("tab terms, filters and non-web URLs do not suggest a site", () => {
   for (const query of [
     "",
     "y",

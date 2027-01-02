@@ -20,7 +20,6 @@ export class Preview {
     this.pin = view.el("[data-action=pin]");
     this.mute = view.el("[data-action=mute]");
     this.activate = view.el(".keys [data-action=activate] span");
-    this.complete = view.el(".keys [data-action=complete]");
     this.tabActions = [
       this.pin,
       this.mute,
@@ -38,7 +37,6 @@ export class Preview {
       this.activate.textContent = link ? "open" : "switch";
       for (const button of this.tabActions) button.hidden = link;
     }
-    this.complete.hidden = !link || selected.kind !== "history";
     if (!selected) {
       this.url.replaceChildren();
       this.url.removeAttribute("title");

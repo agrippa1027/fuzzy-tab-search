@@ -245,11 +245,13 @@ dialog:has(.setup:not([hidden]))
   display: none;
 }
 nav .cycle {
-  padding: 4px 0;
+  white-space: nowrap;
   margin-left: auto;
   font-size: 13px;
   color: var(--muted);
-  font-weight: normal;
+}
+.cycle button {
+  padding: 4px;
 }
 kbd {
   color: var(--gold);
