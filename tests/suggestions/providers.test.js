@@ -2,23 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fetchSuggestions,
-  suggestionOrigin,
-  supportsSuggestions,
   validSuggestionQuery,
 } from "../../src/suggestions/providers.js";
+import { providers } from "../../src/suggestions/catalog.js";
+import { SuggestionLimits } from "../../src/suggestions/limits.js";
 
-test("only the two exact providers can trigger a request", async (t) => {
+const lookup = (host, query, signal, limits = new SuggestionLimits()) =>
+  fetchSuggestions(host, query, signal, limits);
+
+test("only explicitly supported sites can trigger a request", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", assert.fail);
   for (const host of [
     "google.com.example.org",
     "www.youtube.com",
-    "bing.com",
+    "search.brave.com",
+    "amazon.com",
+    "reddit.com",
+    "github.com.evil.test",
+    "constructor",
     "example.org",
     "https://google.com/",
     undefined,
   ]) {
-    assert.equal(supportsSuggestions(host), false);
-    assert.deepEqual(await fetchSuggestions(host, "docker", t.signal), []);
+    assert.equal(providers.has(host), false);
+    assert.deepEqual(await lookup(host, "docker", t.signal), []);
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -46,7 +53,7 @@ test("short, oversized and address-like queries stay local", async (t) => {
     "foo\nbar",
   ]) {
     assert.equal(validSuggestionQuery(query), false, query);
-    assert.deepEqual(await fetchSuggestions("google.com", query, t.signal), []);
+    assert.deepEqual(await lookup("google.com", query, t.signal), []);
   }
   assert.equal(fetch.mock.callCount(), 0);
   for (const query of [" go ", "🦊x", "東京", "node.js guide", "x".repeat(512)])
@@ -62,14 +69,11 @@ test("queries use the fixed host, UTF-8, and the selected dataset only", async (
     ["google.com", null],
     ["youtube.com", "yt"],
   ]) {
-    assert.deepEqual(await fetchSuggestions(host, query, t.signal), [
-      "one",
-      "two",
-    ]);
+    assert.deepEqual(await lookup(host, query, t.signal), ["one", "two"]);
     const [url, init] = fetch.mock.calls.at(-1).arguments;
     const { origin, pathname, searchParams } = new URL(url);
     assert.equal(origin, "https://suggestqueries.google.com");
-    assert.equal(suggestionOrigin, origin + "/*");
+    assert.equal(providers.get(host).origin, origin + "/*");
     assert.equal(pathname, "/complete/search");
     assert.equal(searchParams.get("client"), "chrome");
     assert.equal(searchParams.get("ie"), "utf-8");
@@ -101,7 +105,7 @@ test("keep up to eight unique plain-text predictions including corrections", asy
   t.mock.method(globalThis, "fetch", async () =>
     Response.json(["dokcer", queries]),
   );
-  assert.deepEqual(await fetchSuggestions("google.com", "dokcer", t.signal), [
+  assert.deepEqual(await lookup("google.com", "dokcer", t.signal), [
     "Docker",
     "docker 0",
     "docker 1",
@@ -117,7 +121,7 @@ test("network errors, JSONP and malformed responses give no suggestions", async 
   const fetch = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Offline");
   });
-  const search = () => fetchSuggestions("google.com", "query", t.signal);
+  const search = () => lookup("google.com", "query", t.signal);
   assert.deepEqual(await search(), []);
   for (const response of [
     new Response("blocked", { status: 429 }),
@@ -138,9 +142,131 @@ test("cancelled requests cannot return results or start a new fetch", async (t) 
     controller.abort();
     return Response.json(["query", ["late result"]]);
   });
-  const search = () =>
-    fetchSuggestions("google.com", "query", controller.signal);
+  const search = () => lookup("google.com", "query", controller.signal);
   assert.deepEqual(await search(), []);
   assert.deepEqual(await search(), []);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("provider requests use the intended endpoint and return plain search text", async (t) => {
+  const query = "c++ & café";
+  const replies = [
+    [
+      "duckduckgo.com",
+      "https://ac.duckduckgo.com/ac/",
+      { type: "list", q: query },
+      [query, ["docker desktop"]],
+      "docker desktop",
+    ],
+    [
+      "bing.com",
+      "https://api.bing.com/osjson.aspx",
+      { query },
+      [query, ["docker hub"], [], []],
+      "docker hub",
+    ],
+    [
+      "wikipedia.org",
+      "https://en.wikipedia.org/w/api.php",
+      {
+        action: "opensearch",
+        format: "json",
+        origin: "*",
+        limit: "8",
+        search: query,
+      },
+      [query, ["Docker (software)"], [""], ["https://ignored.invalid"]],
+      "Docker (software)",
+    ],
+    [
+      "npmjs.com",
+      "https://registry.npmjs.org/-/v1/search",
+      { size: "8", text: query },
+      { objects: [null, { package: { name: "@scope/pkg" } }] },
+      "@scope/pkg",
+    ],
+    [
+      "github.com",
+      "https://api.github.com/search/repositories",
+      { sort: "stars", per_page: "8", q: query + " in:name" },
+      {
+        items: [
+          {},
+          { full_name: "owner/project", html_url: "https://ignored.invalid" },
+        ],
+      },
+      "owner/project",
+    ],
+    [
+      "stackoverflow.com",
+      "https://api.stackexchange.com/2.3/tags",
+      { site: "stackoverflow", pagesize: "8", inname: query },
+      { items: [{ name: "<b>unsafe</b>" }, { name: "c++" }] },
+      "c++",
+    ],
+  ];
+  const fetch = t.mock.method(globalThis, "fetch");
+  for (const [host, endpoint, params, data, expected] of replies) {
+    fetch.mock.mockImplementation(async () => Response.json(data));
+    assert.deepEqual(await lookup(host, query, t.signal), [expected], host);
+    const [url, init] = fetch.mock.calls.at(-1).arguments;
+    const { origin, pathname, searchParams } = new URL(url);
+    assert.equal(origin + pathname, endpoint);
+    assert.deepEqual(Object.fromEntries(searchParams), params);
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.referrerPolicy, "no-referrer");
+    assert.equal(init.cache, "no-store");
+    const grant = providers.get(host).origin;
+    if (grant) assert.equal(grant, origin + "/*");
+  }
+});
+
+test("quota pauses are confined to their site and require a new query to retry", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100000 });
+  const limits = new SuggestionLimits();
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ items: [{ name: "docker" }], backoff: 5 }),
+  );
+  const search = (host) => lookup(host, "dock", t.signal, limits);
+  assert.deepEqual(await search("stackoverflow.com"), ["docker"]);
+  assert.deepEqual(await search("stackoverflow.com"), []);
+  fetch.mock.mockImplementation(async () =>
+    Response.json(
+      { items: [{ full_name: "a/docker" }] },
+      { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "110" } },
+    ),
+  );
+  assert.deepEqual(await search("github.com"), ["a/docker"]);
+  assert.deepEqual(await search("github.com"), []);
+  fetch.mock.mockImplementation(
+    async () =>
+      new Response(null, { status: 429, headers: { "Retry-After": "12" } }),
+  );
+  await search("bing.com");
+  await search("bing.com");
+  assert.equal(fetch.mock.callCount(), 3);
+  t.mock.timers.tick(5000);
+  assert.ok(limits.allow("stackoverflow.com"));
+  assert.ok(!limits.allow("github.com"));
+  t.mock.timers.tick(5000);
+  assert.ok(limits.allow("github.com"));
+  assert.ok(!limits.allow("bing.com"));
+  t.mock.timers.tick(2000);
+  assert.ok(limits.allow("bing.com"));
+  assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("GitHub permits at most ten requests per rolling minute per background instance", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const limits = new SuggestionLimits();
+  for (let i = 0; i < 10; i++) {
+    assert.ok(limits.allow("github.com"));
+    t.mock.timers.tick(1000);
+  }
+  assert.ok(!limits.allow("github.com"));
+  assert.ok(limits.allow("npmjs.com"));
+  t.mock.timers.tick(50000);
+  assert.ok(limits.allow("github.com"));
+  assert.ok(!limits.allow("github.com"));
 });

@@ -1,4 +1,4 @@
-import { supportsSuggestions } from "../../suggestions/providers.js";
+import { providers } from "../../suggestions/catalog.js";
 import { icon } from "../icons.js";
 
 /** @param {string} text @param {number} index */
@@ -45,20 +45,23 @@ export class SiteSuggestions {
   /** @param {import("../../suggestions/client.js").SuggestionClient | undefined} client */
   setClient(client) {
     this.client = client;
-    this.settings.textContent = client ? "Suggestions on" : "Suggestions off";
-    this.settings.dataset.enabled = String(!!client);
-    if (!client) this.clear();
+    this.updateSettings();
+    if (!this.host || !client?.hosts.has(this.host)) this.clear();
     else if (this.waitingForAccess) this.request();
   }
 
   updateSettings() {
     this.settings.hidden = !this.host || this.incognito;
+    if (!this.host) return;
+    const enabled = !!this.client?.hosts.has(this.host);
+    this.settings.textContent = enabled ? "Suggestions on" : "Suggestions off";
+    this.settings.dataset.enabled = String(enabled);
   }
 
   /** @param {string} [host] */
   setSite(host) {
     this.clear();
-    this.host = host && supportsSuggestions(host) ? host : undefined;
+    this.host = host && providers.has(host) ? host : undefined;
     this.updateSettings();
   }
 

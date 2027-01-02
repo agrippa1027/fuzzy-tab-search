@@ -5,6 +5,7 @@ import {
   RUN,
 } from "../messaging/types.js";
 import { serveSuggestions } from "../suggestions/session.js";
+import { SuggestionLimits } from "../suggestions/limits.js";
 import { handleAction } from "./actions.js";
 import { createLauncher } from "./launcher.js";
 import { subscribeTabs } from "./tab-subscription.js";
@@ -14,6 +15,7 @@ import { subscribeTabs } from "./tab-subscription.js";
 export function registerBackground(api) {
   const { runtime } = api;
   const launcher = createLauncher(api);
+  const limits = new SuggestionLimits();
 
   api.action.onClicked.addListener(launcher.trigger);
   api.commands.onCommand.addListener((command, tab) => {
@@ -47,6 +49,7 @@ export function registerBackground(api) {
       .get(["shortcuts", "onlineSuggestions"])
       .catch(() => undefined);
     subscribeTabs(port, api.tabs, launcher, settings);
-    if (source.incognito === false) serveSuggestions(port, api, settings);
+    if (source.incognito === false)
+      serveSuggestions(port, api, settings, limits);
   });
 }

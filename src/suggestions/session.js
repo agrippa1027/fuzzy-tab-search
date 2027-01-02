@@ -1,6 +1,5 @@
-import { fetchSuggestions, suggestionOrigin } from "./providers.js";
-
-const timeoutMs = 2000;
+import { enabledSites, providers, selectedSites } from "./catalog.js";
+import { fetchSuggestions } from "./providers.js";
 
 /**
  * A regular picker owns at most one fetch. Only accept requests while
@@ -8,11 +7,14 @@ const timeoutMs = 2000;
  * @param {chrome.runtime.Port} port
  * @param {typeof chrome} api
  * @param {Promise<Record<string, unknown> | undefined>} settings
+ * @param {import("./limits.js").SuggestionLimits} limits
  */
-export function serveSuggestions(port, api, settings) {
+export function serveSuggestions(port, api, settings, limits) {
   const { permissions, storage } = api;
   /** @type {AbortController | undefined} */
   let active;
+  /** @type {string[]} */
+  let hosts = [];
   let closed = false;
 
   function cancel() {
@@ -23,12 +25,25 @@ export function serveSuggestions(port, api, settings) {
   /** @param {{type: string, revision: number, host: string, query: string}} message */
   async function handle({ type, revision, host, query }) {
     if (type === "cancel-suggestions") return cancel();
-    if (type !== "suggest" || !Number.isSafeInteger(revision)) return;
+    if (
+      type !== "suggest" ||
+      !Number.isSafeInteger(revision) ||
+      !hosts.includes(host)
+    )
+      return;
     cancel();
     const controller = new AbortController();
     active = controller;
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const items = await fetchSuggestions(host, query, controller.signal);
+    // Allow cold connections time to finish. Edits and submission never
+    // wait for this deadline and can supersede the request immediately.
+    const timeout = providers.get(host)?.timeoutMs ?? 4000;
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const items = await fetchSuggestions(
+      host,
+      query,
+      controller.signal,
+      limits,
+    );
     clearTimeout(timer);
     if (active !== controller) return;
     active = undefined;
@@ -44,20 +59,35 @@ export function serveSuggestions(port, api, settings) {
     storage.onChanged.removeListener(onChanged);
   }
 
-  function disable() {
-    close();
-    port.postMessage({ type: "suggestions-enabled", enabled: false });
+  // A setting change can narrow this session, never grant access to text
+  // that was already in the box. New opt-ins apply on the next open.
+  /** @param {string[]} remaining */
+  function restrict(remaining) {
+    if (!hosts.length) return close();
+    if (remaining.length === hosts.length) return;
+    cancel();
+    hosts = remaining;
+    port.postMessage({ type: "suggestions-enabled", hosts });
+    if (!hosts.length) close();
   }
 
   /** @param {chrome.permissions.Permissions} removed */
   function onRemoved(removed) {
-    if (removed.origins?.includes(suggestionOrigin)) disable();
+    if (!removed.origins?.length) return;
+    restrict(
+      hosts.filter((host) => {
+        const origin = providers.get(host)?.origin;
+        return !origin || !removed.origins?.includes(origin);
+      }),
+    );
   }
 
   /** @param {Record<string, chrome.storage.StorageChange>} changes @param {string} area */
   function onChanged(changes, area) {
     const change = changes.onlineSuggestions;
-    if (area === "local" && change && change.newValue !== true) disable();
+    if (area !== "local" || !change) return;
+    const selected = selectedSites(change.newValue);
+    restrict(hosts.filter((host) => selected.includes(host)));
   }
 
   port.onDisconnect.addListener(close);
@@ -66,12 +96,11 @@ export function serveSuggestions(port, api, settings) {
   async function initialize() {
     const saved = await settings;
     if (closed) return;
-    if (saved?.onlineSuggestions !== true) return close();
-    const granted = await permissions.contains({ origins: [suggestionOrigin] });
+    hosts = await enabledSites(saved?.onlineSuggestions, permissions);
     if (closed) return;
-    if (!granted) return close();
+    if (!hosts.length) return close();
     port.onMessage.addListener(handle);
-    port.postMessage({ type: "suggestions-enabled", enabled: true });
+    port.postMessage({ type: "suggestions-enabled", hosts });
   }
   void initialize().catch(close);
 }

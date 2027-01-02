@@ -18,12 +18,12 @@ Remember only a few letters? Type them in order. Search titles and URLs together
 - With no site suggestion, press Tab to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
 - Type @dupes to find copies of the same URL. Choose which one to keep and close the others individually.
 - Pin with Ctrl S, mute with Ctrl M, copy the selected URL with Ctrl Y or close the selected tab with Ctrl X.
-- Turn on Google and YouTube suggestions in settings to see search ideas as you type. Use the arrows to choose a suggestion or press Right Arrow to fill it for editing.
+- Choose suggestions per site in settings. Get query predictions for Google, YouTube, DuckDuckGo and Bing, article titles for Wikipedia, package names for npm, public repositories for GitHub and tags for Stack Overflow. Use the arrows to choose a suggestion or press Right Arrow to fill it for editing.
 - Press ? in an empty search to see the shortcuts. Choose Settings & shortcuts to customize them.
 
 The picker opens over your current page. A temporary extension tab handles history setup and pages that block the picker. On a Mac, the keyboard shortcut uses Control (⌃).
 
-Tab search, history and site name suggestions run locally. Online suggestions are off by default. If you enable them, the extension sends partial Google and YouTube queries to Google as you type, including searches you never submit. This feature stays off in private windows. Submitting a site search opens the selected site with your query. For searches marked “via Google”, Google receives your query and the selected domain only when you submit. No account is required.
+Tab search, history and site name suggestions run locally. Online suggestions are off by default. For sites you enable, the extension sends partial queries to the chosen suggestion provider as you type, including searches you never submit. Google supplies YouTube suggestions and Stack Exchange supplies Stack Overflow tags. This feature stays off in private windows. Submitting a site search opens the selected site with your query. For searches marked “via Google”, Google receives your query and the selected domain only when you submit. No account is required.
 
 ## Store details
 
@@ -44,13 +44,13 @@ Use a keyboard-driven picker to find and open tabs, visited pages, links and sit
 - **tabs** lets the picker search the titles and URLs of open tabs across windows and identify duplicates. The picker also uses tab state and recency to filter and sort results.
 - **activeTab** provides temporary access to the active page when the user invokes the keyboard shortcut or toolbar button.
 - **scripting** loads the bundled picker in that page on demand.
-- **storage** remembers your custom picker shortcuts and the online suggestions setting in this browser profile.
+- **storage** remembers your custom picker shortcuts and your site choices for online suggestions in this browser profile.
 - **history** is optional. It lets the picker suggest previously visited web pages by title and URL in regular windows. Users can turn this off at any time.
-- Optional access to `https://suggestqueries.google.com/*` lets the background script request Google and YouTube search suggestions after explicit opt-in. Disabling this setting removes site access.
+- Optional site access lets the background request suggestions from `suggestqueries.google.com` (Google and YouTube), `ac.duckduckgo.com` (DuckDuckGo) and `api.bing.com` (Bing). Disabling the last site using each permission removes it. The public Wikipedia, npm, GitHub and Stack Exchange APIs accept anonymous requests without these permissions.
 
 ## Data handling
 
-The picker processes tabs and optional history results on the device. It does not capture page contents or maintain a browsing log. It opens the chosen address when the user selects a link or history result. Site queries stay local until submitted unless the user opts into Google and YouTube suggestions. For those suggestions the extension sends partial queries directly to Google over HTTPS without cookies, referrer, tab data or history results. Suggestions are held in memory while the picker is open. When the user chooses Copy URL, the extension writes the selected URL to the clipboard. It does not read the clipboard. There is no developer-operated data collection, sale of data, advertising, credit evaluation or remotely hosted code.
+The picker processes tabs and optional history results on the device. It does not capture page contents or maintain a browsing log. It opens the chosen address when the user selects a link or history result. Site queries stay local until submitted unless the user opts into suggestions for the selected site. The extension sends partial queries directly to that site’s suggestion service over HTTPS without cookies, referrer, tab data or history results. Suggestions are held in memory while the picker is open. When the user chooses Copy URL, the extension writes the selected URL to the clipboard. It does not read the clipboard. There is no developer-operated data collection, sale of data, advertising, credit evaluation or remotely hosted code.
 
 ## Reviewer notes
 

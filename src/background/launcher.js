@@ -18,8 +18,12 @@ export function createLauncher(api) {
   }
 
   /** @param {number} id @param {object} message */
-  function sendToHost(id, message) {
-    return tabs.sendMessage(id, message, { frameId: 0 }).catch(() => undefined);
+  async function sendToHost(id, message) {
+    try {
+      return await tabs.sendMessage(id, message, { frameId: 0 });
+    } catch {
+      return undefined;
+    }
   }
 
   /** @param {chrome.tabs.Tab} [tab] */

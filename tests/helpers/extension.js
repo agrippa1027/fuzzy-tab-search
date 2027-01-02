@@ -15,7 +15,7 @@ export function event() {
 function message(event, payload, sender) {
   return new Promise((respond) => {
     const replies = event.emit(payload, sender, respond);
-    if (!replies.includes(true)) respond();
+    if (!replies.includes(true)) respond(undefined);
   });
 }
 
@@ -73,6 +73,7 @@ function fakeTabs(open, calls, client) {
       return active ? [open[0]] : open;
     },
     async sendMessage(id, payload) {
+      await this.get(id);
       if (!client.onMessage.size()) throw new Error("No receiver");
       return message(client.onMessage, payload, { id: client.id });
     },

@@ -5,7 +5,11 @@
   "description": "Find tabs and pages from your history, open links, or press Tab to search a site.",
   "permissions": ["tabs", "activeTab", "scripting", "storage"],
   "optional_permissions": ["history"],
-  "optional_host_permissions": ["https://suggestqueries.google.com/*"],
+  "optional_host_permissions": [
+    "https://suggestqueries.google.com/*",
+    "https://ac.duckduckgo.com/*",
+    "https://api.bing.com/*"
+  ],
   "web_accessible_resources": [
     { "resources": ["frame.html"], "matches": ["<all_urls>"] }
   ],
@@ -28,7 +32,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "fuzzy-tab-search@afsalahamed07.github.io",
-      "strict_min_version": "140.0",
+      "strict_min_version": "142.0",
       "data_collection_permissions": { "required": ["searchTerms"] }
     }
   },

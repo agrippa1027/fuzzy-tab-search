@@ -45,32 +45,56 @@ p {
   color: #bcbcbc;
   margin: 6px 0 16px;
 }
-.suggestions,
 .launcher {
   padding: 16px;
   background: #262626;
   flex-wrap: wrap;
 }
+.suggestions h2 {
+  margin-top: 0;
+}
+#online-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  border: none;
+  gap: 2px;
+}
 .suggestions label {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
+  padding: 10px 16px;
+  background: #262626;
   cursor: pointer;
 }
+.suggestions label:hover {
+  background: #303030;
+}
+.suggestions label:has(:focus-visible) {
+  outline: 2px solid #87afaf;
+  outline-offset: -2px;
+}
+.suggestions label:has(:checked) strong {
+  color: #87afaf;
+}
 .suggestions input {
+  grid-row: span 2;
   width: 18px;
   height: 18px;
   margin: 0;
-  flex-shrink: 0;
   accent-color: #87afaf;
 }
-.suggestions p {
-  margin: 6px 0 0 30px;
-  font-size: 14px;
+.suggestions label span,
+.suggestions .hint {
+  color: #bcbcbc;
+  font-size: 13px;
 }
 #suggestions-status:not(:empty) {
   display: block;
-  margin: 8px 0 0 30px;
+  margin-top: 8px;
   color: #e37d78;
 }
 kbd,
@@ -138,6 +162,9 @@ footer {
   background: #f2948f;
 }
 @media (max-width: 560px) {
+  #online-suggestions {
+    grid-template-columns: 1fr;
+  }
   :root,
   footer {
     font-size: 13px;

@@ -1,4 +1,5 @@
-import { supportsSuggestions, validSuggestionQuery } from "./providers.js";
+import { providers } from "./catalog.js";
+import { validSuggestionQuery } from "./providers.js";
 
 // Start quickly when the list is empty. Once we have useful matches, give
 // consecutive keystrokes longer to settle before asking for a new ranking.
@@ -20,12 +21,17 @@ const maxCachedQueries = 32;
 
 /** Only exact replies may offer spelling corrections. A shorter query's
  * suggestions must still complete the text that's in the box right now.
- * @param {string[]} items @param {string} query */
-function completions(items, query) {
-  const prefix = query.toLowerCase();
+ * @param {string[]} items @param {Query} target */
+function completions(items, target) {
+  const prefix = target.query.toLowerCase();
   return items.filter((text) => {
     const candidate = text.toLowerCase();
-    return candidate.length > prefix.length && candidate.startsWith(prefix);
+    if (candidate.startsWith(prefix)) return candidate.length > prefix.length;
+    // Repository results include the owner even when typing just the name.
+    return (
+      target.host === "github.com" &&
+      candidate.startsWith(prefix, candidate.indexOf("/") + 1)
+    );
   });
 }
 
@@ -43,20 +49,21 @@ export class SuggestionClient {
   sentAt = -Infinity;
   revision = 0;
 
-  /** @param {chrome.runtime.Port} port */
-  constructor(port) {
+  /** @param {chrome.runtime.Port} port @param {string[]} hosts */
+  constructor(port, hosts) {
     this.port = port;
+    this.hosts = new Set(hosts);
   }
 
   // The cache is small. A scan avoids indexing every possible prefix, and
   // still works after backspacing or returning from a different search.
-  /** @param {string} key @param {string} query */
-  preview(key, query) {
+  /** @param {Query} target */
+  preview(target) {
     let longest = 0;
     let matches;
     for (const [prefix, items] of this.cache) {
-      if (prefix.length <= longest || !key.startsWith(prefix)) continue;
-      const candidates = completions(items, query);
+      if (prefix.length <= longest || !target.key.startsWith(prefix)) continue;
+      const candidates = completions(items, target);
       if (candidates.length) {
         matches = candidates;
         longest = prefix.length;
@@ -73,7 +80,7 @@ export class SuggestionClient {
    * @param {(items: string[]) => void} show
    */
   request(host, query, show) {
-    if (!supportsSuggestions(host) || !validSuggestionQuery(query)) {
+    if (!this.hosts.has(host) || !validSuggestionQuery(query)) {
       this.cancel();
       return;
     }
@@ -84,15 +91,16 @@ export class SuggestionClient {
       this.cancel();
     if (cached) return cached;
 
-    const matches = this.preview(key, query);
     this.latest = {
       host,
       query,
       key,
       show,
       editedAt: performance.now(),
-      hasPreview: !!matches,
+      hasPreview: false,
     };
+    const matches = this.preview(this.latest);
+    this.latest.hasPreview = !!matches;
     this.schedule();
     return matches;
   }
@@ -102,11 +110,14 @@ export class SuggestionClient {
     const target = this.latest;
     if (!target || this.inFlight === target.key) return;
 
-    // Allow a compatible request to finish, but don't let a stalled prefix
-    // delay the latest query for the full network timeout.
+    // Heavier APIs get a longer pause and more time to finish a useful prefix.
+    const siteDelay = providers.get(target.host)?.delayMs;
+    const delay =
+      siteDelay ?? (target.hasPreview ? refinementDelayMs : firstDelayMs);
+    const prefixWait = siteDelay ? 1000 : prefixTimeoutMs;
     const due = Math.max(
-      target.editedAt + (target.hasPreview ? refinementDelayMs : firstDelayMs),
-      this.sentAt + (this.inFlight ? prefixTimeoutMs : minIntervalMs),
+      target.editedAt + delay,
+      this.sentAt + (this.inFlight ? prefixWait : minIntervalMs),
     );
     this.timer = setTimeout(
       () => {
@@ -143,7 +154,7 @@ export class SuggestionClient {
       return target.show(items);
     }
 
-    const matches = completions(items, target.query);
+    const matches = completions(items, target);
     if (matches.length) target.hasPreview = true;
     this.schedule();
     if (matches.length) target.show(matches);

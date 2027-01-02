@@ -81,13 +81,21 @@ async function openOptionsFromHelp(ui) {
   await switchToOptions(ui);
 }
 
-async function toggleSuggestions(ui, enabled) {
+const siteExamples = [
+  ["duckduckgo.com", "du", "docker desktop"],
+  ["bing.com", "bi", "docker hub"],
+  ["wikipedia.org", "wi", "Docker (software)"],
+  ["npmjs.com", "np", "docker-compose"],
+  ["github.com", "git", "example/docker"],
+  ["stackoverflow.com", "st", "dockerfile"],
+];
+
+async function toggleSuggestions(ui, host, enabled) {
+  const field = `document.querySelector('#online-suggestions input[value="${host}"]:enabled')`;
   const waitForSetting = (checked) =>
-    ui.waitForPage(
-      `document.querySelector('#online-suggestions:enabled')?.checked === ${checked}`,
-    );
+    ui.waitForPage(`${field}?.checked === ${checked}`);
   await waitForSetting(!enabled);
-  await ui.read("document.querySelector('#online-suggestions').focus()");
+  await ui.read(`${field}.focus()`);
   await ui.keys(Key.space); // A trusted Space authorizes the optional host.
   await waitForSetting(enabled);
 }
@@ -112,7 +120,12 @@ async function checkOptInAndShortcuts(ui, suggestionQueries) {
   assert.deepEqual(suggestionQueries, []);
   await ui.call("WebDriver:ElementClick", { id: settings });
   await switchToOptions(ui);
-  await toggleSuggestions(ui, true);
+  await ui.waitForPage(
+    "document.getElementById('launcher').textContent === 'Ctrl Shift Space'",
+  );
+  await toggleSuggestions(ui, "google.com", true);
+  await toggleSuggestions(ui, "youtube.com", true);
+  for (const [host] of siteExamples) await toggleSuggestions(ui, host, true);
 
   // Check duplicate rejection and use the new binding on the page, the
   // standalone setup tab and the embedded history picker.
@@ -352,9 +365,33 @@ async function checkGoogleSuggestions(ui) {
   await ui.closeAndReturn();
 }
 
+async function checkSiteSuggestions(ui) {
+  for (const [, prefix, expected] of siteExamples) {
+    await ui.toggle();
+    await ui.find(".row");
+    await ui.type(prefix);
+    await ui.keys(Key.tab);
+    await ui.find(suggestionsButton + '[data-enabled="true"]');
+    await ui.type("dock");
+    await ui.find(selectedSuggestion + ":first-child");
+    await ui.keys(Key.down);
+    assert.equal(
+      await ui.call("WebDriver:GetElementText", {
+        id: await ui.find(selectedSuggestion + ":nth-child(2) .title"),
+      }),
+      expected,
+    );
+    await ui.keys(Key.escape);
+    await ui.keys(Key.escape);
+    await ui.waitForPage("!document.querySelector('[data-fuzzy-tab-search]')");
+  }
+}
+
 async function checkOptOut(ui, suggestionQueries) {
   await openOptionsFromHelp(ui);
-  await toggleSuggestions(ui, false);
+  // Removing Google must leave the shared grant in place for YouTube.
+  await toggleSuggestions(ui, "google.com", false);
+  await toggleSuggestions(ui, "youtube.com", false);
   await ui.closeAndReturn();
   const beforeDisabledSearch = suggestionQueries.length;
   await ui.toggle();
@@ -386,6 +423,7 @@ await withFixtures((fixtures) =>
     await checkYouTubeSuggestions(ui, suggestionQueries);
     await checkShortcutReset(ui);
     await checkGoogleSuggestions(ui);
+    await checkSiteSuggestions(ui);
     await checkOptOut(ui, suggestionQueries);
   }),
 );

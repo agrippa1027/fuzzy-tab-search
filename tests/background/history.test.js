@@ -57,7 +57,7 @@ test("only a single authorized extension frame can receive history for the invok
   let token;
   api.tabs.sendMessage = async (id, message) => {
     if (message.type === FRAME_STATE) {
-      calls.push(message.open);
+      calls.push([id, message.open]);
       return;
     }
     token = message.token;
@@ -113,7 +113,10 @@ test("only a single authorized extension frame can receive history for the invok
   assert.equal(api.permissions.onRemoved.size(), 0);
   assert.equal(api.history.onVisitRemoved.size(), 0);
   port.onDisconnect.emit();
-  assert.deepEqual(calls, [true, false]);
+  assert.deepEqual(calls, [
+    [open[0].id, true],
+    [open[0].id, false],
+  ]);
 });
 
 test("setup hands off the query once without embedding it in the picker URL", async (t) => {

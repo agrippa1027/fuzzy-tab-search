@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as flush } from "node:timers/promises";
-import { suggestionOrigin } from "../../src/suggestions/providers.js";
 import { createExtension } from "../helpers/extension.js";
 
-test("online suggestions require explicit opt-in, a regular window and site access", async (t) => {
+const suggestionOrigin = "https://suggestqueries.google.com/*";
+
+test("Google suggestions require explicit opt-in, a regular window and site access", async (t) => {
   const { api, sender, open, connect, connection } = createExtension();
   const fetch = t.mock.method(globalThis, "fetch", assert.fail);
   let optedIn = false;
@@ -223,5 +224,103 @@ test("opting out during startup overrides an older preference even with site acc
   assert.ok(!states.includes(true));
   assert.equal(connection.fromPicker.size(), 0);
   assert.equal(api.storage.onChanged.size(), 0);
+  picker.disconnect();
+});
+
+test("legacy consent covers only Google and YouTube, even for direct messages", async (t) => {
+  const { api, connect, connection } = createExtension();
+  api.storage.local.get = async () => ({ onlineSuggestions: true });
+  api.permissions.contains = async () => true;
+  const fetch = t.mock.method(globalThis, "fetch", assert.fail);
+  let client;
+  const picker = connect((active) => (client = active));
+  await flush();
+  assert.deepEqual([...client.hosts], ["google.com", "youtube.com"]);
+  for (const host of [
+    "wikipedia.org",
+    "bing.com",
+    "github.com",
+    "amazon.com",
+    "example.org",
+  ]) {
+    connection.fromPicker.emit({
+      type: "suggest",
+      host,
+      revision: 1,
+      query: "secret",
+    });
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+  picker.disconnect();
+});
+
+test("site consent and host permissions are independent, including revocation", async (t) => {
+  const { api, connect, connection } = createExtension();
+  const saved = [
+    "youtube.com",
+    "duckduckgo.com",
+    "bing.com",
+    "npmjs.com",
+    "stackoverflow.com",
+    "github.com",
+    "wikipedia.org",
+    "search.brave.com",
+    "amazon.com",
+  ];
+  api.storage.local.get = async () => ({ onlineSuggestions: saved });
+  const grants = [];
+  api.permissions.contains = async ({ origins }) => {
+    grants.push(...origins);
+    return origins[0] !== "https://api.bing.com/*";
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ objects: [] }),
+  );
+  let client;
+  const picker = connect((active) => (client = active));
+  await flush();
+  assert.deepEqual(grants.sort(), [
+    "https://ac.duckduckgo.com/*",
+    "https://api.bing.com/*",
+    suggestionOrigin,
+  ]);
+  assert.deepEqual(
+    [...client.hosts],
+    [
+      "youtube.com",
+      "duckduckgo.com",
+      "wikipedia.org",
+      "npmjs.com",
+      "github.com",
+      "stackoverflow.com",
+    ],
+  );
+  const request = (host) =>
+    connection.fromPicker.emit({
+      type: "suggest",
+      host,
+      revision: 1,
+      query: "docker",
+    });
+  request("google.com");
+  request("bing.com");
+  request("amazon.com");
+  request("npmjs.com");
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(
+    new URL(fetch.mock.calls[0].arguments[0]).hostname,
+    "registry.npmjs.org",
+  );
+  api.permissions.onRemoved.emit({ origins: ["https://ac.duckduckgo.com/*"] });
+  request("duckduckgo.com");
+  assert.ok(!client.hosts.has("duckduckgo.com"));
+  assert.ok(client.hosts.has("youtube.com"));
+  api.storage.onChanged.emit(
+    { onlineSuggestions: { newValue: ["npmjs.com"] } },
+    "local",
+  );
+  assert.deepEqual([...client.hosts], ["npmjs.com"]);
+  request("youtube.com");
+  assert.equal(fetch.mock.callCount(), 1);
   picker.disconnect();
 });

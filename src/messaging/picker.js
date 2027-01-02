@@ -43,10 +43,10 @@ export function connectPicker(
   /** @type {SuggestionClient | undefined} */
   let suggestions;
 
-  /** @param {boolean} enabled */
-  function setSuggestions(enabled) {
+  /** @param {string[]} hosts */
+  function setSuggestions(hosts) {
     suggestions?.dispose();
-    suggestions = enabled ? new SuggestionClient(port) : undefined;
+    suggestions = hosts.length ? new SuggestionClient(port, hosts) : undefined;
     onSuggestionsChanged?.(suggestions);
   }
 
@@ -56,7 +56,7 @@ export function connectPicker(
     port.onMessage.addListener((message) => {
       if (closed) return;
       if (message.type === "suggestions-enabled")
-        return setSuggestions(message.enabled);
+        return setSuggestions(message.hosts);
       if (message.type === "suggestions")
         return suggestions?.receive(message.revision, message.items);
       if (message.error) {
@@ -69,7 +69,7 @@ export function connectPicker(
     port.onDisconnect.addListener(() => {
       const reason = runtime.lastError?.message;
       if (closed) return;
-      if (suggestions) setSuggestions(false);
+      if (suggestions) setSuggestions([]);
       // A worker can go idle during a long search. Reconnect only if the
       // previous session succeeded, never loop on connection failures.
       if (ready && runtime.id) subscribe();

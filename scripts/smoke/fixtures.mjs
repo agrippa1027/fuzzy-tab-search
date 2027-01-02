@@ -15,13 +15,9 @@ import { join } from "node:path";
 function redirectSuggestions(origin) {
   const request = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (url, options) => {
-    const { origin: host, pathname, search } = new URL(url);
-    if (
-      host !== "https://suggestqueries.google.com" ||
-      pathname !== "/complete/search"
-    )
-      throw Error("Unexpected background request");
-    return request(origin + pathname + search, options);
+    const { hostname, searchParams } = new URL(url);
+    searchParams.set("fixture", hostname);
+    return request(origin + "/complete/search?" + searchParams, options);
   };
 }
 
@@ -55,14 +51,31 @@ function servePage(path, response) {
 
 function serveSuggestions(path, response, queries) {
   const params = new URL(path, "http://localhost").searchParams;
-  const query = params.get("q");
+  const query =
+    params.get("q") ??
+    params.get("query") ??
+    params.get("search") ??
+    params.get("text") ??
+    params.get("inname");
   queries.push(query);
-  let choices = [];
-  if (params.get("ds") === "yt") choices = [query + " live"];
-  else if (query === "dokcer") choices = ["docker"];
+  const replies = {
+    "suggestqueries.google.com": [
+      query,
+      params.get("ds") === "yt" ? [query + " live"] : ["docker"],
+    ],
+    "ac.duckduckgo.com": [query, ["docker desktop"]],
+    "api.bing.com": [query, ["docker hub"]],
+    "en.wikipedia.org": [query, ["Docker (software)"], [], []],
+    "registry.npmjs.org": {
+      objects: [{ package: { name: "docker-compose" } }],
+    },
+    "api.github.com": { items: [{ full_name: "example/docker" }] },
+    "api.stackexchange.com": { items: [{ name: "dockerfile" }] },
+  };
   response.setHeader("Access-Control-Allow-Origin", "*");
+  response.setHeader("Access-Control-Allow-Headers", "Api-User-Agent");
   response.setHeader("Content-Type", "application/json");
-  response.end(JSON.stringify([query, choices]));
+  response.end(JSON.stringify(replies[params.get("fixture")]));
 }
 
 export async function withFixtures(run) {

@@ -20,7 +20,8 @@ export function bindLauncher(api, onChange, onError) {
       )?.shortcut;
       // Firefox distinguishes MacCtrl (Control) from Ctrl (Command) on macOS.
       const mac =
-        commands.openShortcutSettings && navigator.platform.startsWith("Mac");
+        commands.openShortcutSettings &&
+        (await api.runtime.getPlatformInfo()).os === "mac";
       const launcherKey = (key || "")
         .split("+")
         .map((part) => {

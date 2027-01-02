@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { providers } from "../../src/suggestions/catalog.js";
 import { SuggestionClient } from "../../src/suggestions/client.js";
 
 function picker(t) {
@@ -7,11 +8,14 @@ function picker(t) {
   t.mock.method(performance, "now", () => Date.now());
   const messages = [];
   const displays = [];
-  const client = new SuggestionClient({
-    postMessage(message) {
-      messages.push({ ...message, time: Date.now() });
+  const client = new SuggestionClient(
+    {
+      postMessage(message) {
+        messages.push({ ...message, time: Date.now() });
+      },
     },
-  });
+    [...providers.keys()],
+  );
   const edit = (query, host = "google.com") => {
     const show = (items) => displays.push({ query, items, time: Date.now() });
     const local = client.request(host, query, show);
@@ -144,4 +148,22 @@ test("a prefix miss keeps the slower refresh when another preview is visible", (
   assert.deepEqual(displays.at(-1).items, ["docker install"]);
   advance(1);
   assert.equal(messages.at(-1).query, "dock");
+});
+
+test("repository search waits for a pause and reuses name matches within owner/repo", (t) => {
+  const { client, edit, advance, messages, displays } = picker(t);
+  for (const q of ["doc", "dock", "docke"]) {
+    edit(q, "github.com");
+    advance(120);
+  }
+  advance(279);
+  assert.equal(messages.length, 0);
+  advance(1);
+  assert.equal(messages[0].query, "docke");
+  client.receive(1, ["owner/docker-compose", "another/thing"]);
+  edit("docker", "github.com");
+  assert.deepEqual(displays.at(-1).items, ["owner/docker-compose"]);
+  client.cancel();
+  advance(500);
+  assert.equal(messages.length, 1);
 });

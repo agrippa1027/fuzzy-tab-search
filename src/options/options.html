@@ -15,19 +15,21 @@
       </header>
       <h1>Settings</h1>
       <section class="suggestions">
-        <label>
-          <input
-            id="online-suggestions"
-            type="checkbox"
-            aria-describedby="suggestions-description"
-            disabled
-          />
-          <strong>Google and YouTube search suggestions</strong>
-        </label>
+        <h2 id="suggestions-heading">Search suggestions</h2>
         <p id="suggestions-description">
-          When you search Google or YouTube, Google receives what you type after
-          two characters, even if you never submit the search. Tab searches stay
-          local. Suggestions are off in private windows.
+          Choose which sites can receive what you type after you select them.
+          Requests start at two characters, even if you never submit the search.
+          Tab searches stay local. Suggestions are off in private windows.
+        </p>
+        <fieldset
+          id="online-suggestions"
+          aria-labelledby="suggestions-heading"
+          aria-describedby="suggestions-description"
+          disabled
+        ></fieldset>
+        <p class="hint">
+          Changes save automatically. Google, YouTube, DuckDuckGo and Bing also
+          need browser access to their suggestion services.
         </p>
         <span id="suggestions-status" role="status"></span>
       </section>

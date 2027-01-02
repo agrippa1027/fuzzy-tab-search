@@ -14,17 +14,29 @@ The picker uses page titles, URLs and last visit times to suggest pages. It also
 
 Site suggestions use a built-in list and the domain you type, independently of history.
 
-### Optional Google and YouTube search suggestions
+### Optional online search suggestions
 
-If you turn on **Google and YouTube search suggestions** in settings and allow access to `suggestqueries.google.com`, the picker sends partial queries to Google for both services. Requests can start while you are still typing, once you select Google or YouTube and enter at least two characters. Google can receive text you later change, delete or never submit, including pasted text. Google's [privacy policy](https://policies.google.com/privacy) applies.
+In **Settings → Search suggestions**, you can enable each site separately. After you select an enabled site and enter at least two characters, the picker can send partial queries as you type, including text you paste, change, delete or never submit. Only the suggestion service for the chosen site receives the request. Its privacy policy applies.
 
-Requests go directly to Google over HTTPS without cookies or a page referrer. Google receives your IP address, the query and the request parameters for the selected service. The extension does not include tab data or history results in these requests. It skips online suggestions in private windows, tab and history searches, other site searches and searches marked **via Google**.
+| Selected site     | Service receiving the query              | Suggestions                          |
+| ----------------- | ---------------------------------------- | ------------------------------------ |
+| Google or YouTube | Google (`suggestqueries.google.com`)     | Search queries for the selected site |
+| DuckDuckGo        | DuckDuckGo (`ac.duckduckgo.com`)         | Search queries                       |
+| Bing              | Microsoft (`api.bing.com`)               | Search queries                       |
+| Wikipedia         | Wikimedia (`en.wikipedia.org`)           | English article titles               |
+| npm               | npm (`registry.npmjs.org`)               | Package names                        |
+| GitHub            | GitHub (`api.github.com`)                | Public repository names              |
+| Stack Overflow    | Stack Exchange (`api.stackexchange.com`) | Tags                                 |
 
-The picker keeps up to 32 sets of suggestions in memory until you close it or disable suggestions. Uncheck the setting at any time to stop requests, clear these suggestions and remove the optional site permission.
+Requests go directly to the service over HTTPS without cookies or a page referrer. The service receives your IP address, the query and the request parameters. The extension does not include tab data or history results. It skips online suggestions in private windows, tab and history searches, unsupported sites and searches marked **via Google**.
+
+Uncheck a site to stop its suggestion requests. DuckDuckGo and Bing each use an optional browser permission for their suggestion host. Google and YouTube share one permission, removed when both are off. The other services accept anonymous requests without additional site access.
+
+The picker keeps up to 32 sets of suggestions in memory until it closes or suggestions are disabled. To respect provider limits, the background may retain request times and retry deadlines in memory after the picker closes. These limits contain no search text or suggestions.
 
 ## What happens to that information
 
-The extension uses local browser storage to remember the picker shortcuts you change and whether you enabled online suggestions. These preferences stay in this browser profile. Saving **Reset all** removes shortcut overrides. The browser manages the shortcut that opens the picker.
+The extension uses local browser storage to remember the picker shortcuts you change and which sites you enabled for online suggestions. These preferences stay in this browser profile. Saving **Reset all** removes shortcut overrides. The browser manages the shortcut that opens the picker.
 
 The extension keeps its working list, suggestions and search text in memory while the picker is open. When you enable history from a web page, the extension holds your current query in memory for up to 15 seconds to pass it to the temporary picker. It does not save its own history, send data to the developer, sell data, or use analytics or advertising.
 
