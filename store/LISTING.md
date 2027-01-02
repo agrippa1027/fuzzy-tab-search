@@ -2,28 +2,37 @@
 
 ## Summary
 
-Find tabs and pages from your history, open links, or press Tab to search a site.
+Search tabs and history locally, open links, or press Tab to search a site. Turn on online suggestions per site.
 
 ## Description
 
-Press Ctrl + Shift + Space to search your open tabs across windows. Press Enter without typing to jump back to the tab you used last.
+Press Ctrl + Shift + Space to find a tab in any window. Type a few letters from its title or URL, then press Enter to switch. Press Enter without typing to jump back to your previous tab.
 
-Remember only a few letters? Type them in order. Search titles and URLs together, put an exact phrase in quotes, or combine filters. For example, “@here @pinned docs” finds pinned documentation tabs in this window.
+Tab searches, optional history searches and site name matching happen on your device. Online suggestions are off by default. Search and suggestion requests go directly to the search engine, site or suggestion provider you choose. They never pass through a service we run. We never receive your queries, tabs or history.
 
-- Use Up and Down or Ctrl N and Ctrl P to move through results.
-- Paste a web link and press Enter to open it. An exact match switches to the existing tab.
-- Turn on optional history with Ctrl + comma. Scroll through closed pages below your open tabs, best matches first. Type “@history youtube” to search only closed pages.
-- Choose a History result and press Enter to open it. Press Tab at the end of the query to edit its URL first.
-- Type “you” or “goo” and press Tab to search YouTube or Google. Type your search and press Enter to open results in a new tab.
-- Press Left Arrow at the start of the search or Right Arrow at the end to cycle through all tabs, the current window, pinned tabs, audio and duplicates.
-- Type @dupes to find copies of the same URL. Choose which one to keep and close the others individually.
-- Pin with Ctrl S, mute with Ctrl M, copy the selected URL with Ctrl Y or close the selected tab with Ctrl X.
-- Choose suggestions per site in settings. Get query predictions for Google, YouTube, DuckDuckGo and Bing, article titles for Wikipedia, package names for npm, public repositories for GitHub and tags for Stack Overflow. Use Up and Down to choose a suggestion and press Tab to fill it for editing.
-- Press ? in an empty search to see the shortcuts. Choose Settings & shortcuts to customize them.
+Find and manage tabs
 
-The picker opens over your current page. A temporary extension tab handles history setup and pages that block the picker. On a Mac, the keyboard shortcut uses Control (⌃).
+- Type letters in order, put an exact phrase in quotes or combine filters. Try “@here @pinned docs” to find pinned documentation tabs in this window.
+- Use Up and Down or Ctrl N and Ctrl P to move through results. Press Left at the start of the query or Right at the end to cycle through filters.
+- Type @dupes to find copies of the same URL. Close individual tabs with Ctrl X, pin with Ctrl S, mute with Ctrl M or copy a URL with Ctrl Y.
+- Paste a link and press Enter to open it or switch to an exact match.
+- Press Ctrl + comma to turn history on or off. Type “@history youtube” to find closed pages. Press Enter to reopen one or Tab at the end of your query to edit its URL first.
 
-Tab search, history and site name suggestions run locally. Online suggestions are off by default. For sites you enable, the extension sends partial queries to the chosen suggestion provider as you type, including searches you never submit. Google supplies YouTube suggestions and Stack Exchange supplies Stack Overflow tags. This feature stays off in private windows. Submitting a site search opens the selected site with your query. For searches marked “via Google”, Google receives your query and the selected domain only when you submit. No account is required.
+Search a site
+
+Type “you”, press Tab to choose YouTube, then type a search and press Enter. Your browser opens the selected site with your query. For searches marked “via Google”, Google receives the domain and query only when you submit.
+
+For online suggestions, choose individual sites in Settings → Search suggestions. Once you select an enabled site and type at least two characters, its provider can receive partial queries, including text you never submit. Suggestion requests use HTTPS and omit cookies, page referrers, tab data and history results. Online suggestions are always off in private windows.
+
+Google supplies predictions for Google and YouTube. DuckDuckGo and Bing supply their own. You can also get article titles from Wikipedia, package names from npm, public repositories from GitHub and Stack Overflow tags from Stack Exchange. Use Up and Down to pick a suggestion, then Tab to edit it or Enter to search.
+
+Press ? in an empty search and choose Settings & shortcuts to customize the picker. On a Mac, use Control (⌃). The picker opens over the current page or in a temporary tab for history setup and pages that block the picker. No account is required.
+
+## Release notes for 1.3.0
+
+Choose online suggestions for eight sites in Settings → Search suggestions. They are off by default and unavailable in private windows. When you select an enabled site, partial queries of two or more characters go directly to its search engine or suggestion provider, even if you never submit. We never receive these requests. Tab and history searches stay local.
+
+Use Left and Right at the edges of your query to change filters. Press Tab to complete a site name, suggestion or history URL.
 
 ## Store details
 
@@ -37,7 +46,7 @@ Tab search, history and site name suggestions run locally. Online suggestions ar
 
 ## Chrome single purpose
 
-Use a keyboard-driven picker to find and open tabs, visited pages, links and site searches.
+Find and open tabs, visited pages, links and site searches from one keyboard picker with optional per-site search suggestions.
 
 ## Permissions
 
@@ -46,7 +55,7 @@ Use a keyboard-driven picker to find and open tabs, visited pages, links and sit
 - **scripting** loads the bundled picker in that page on demand.
 - **storage** remembers your custom picker shortcuts and your site choices for online suggestions in this browser profile.
 - **history** is optional. It lets the picker suggest previously visited web pages by title and URL in regular windows. Users can turn this off at any time.
-- Optional site access lets the background request suggestions from `suggestqueries.google.com` (Google and YouTube), `ac.duckduckgo.com` (DuckDuckGo) and `api.bing.com` (Bing). Disabling the last site using each permission removes it. The public Wikipedia, npm, GitHub and Stack Exchange APIs accept anonymous requests without these permissions.
+- **Optional host permissions** let the extension fetch suggestions directly from suggestqueries.google.com (Google and YouTube), ac.duckduckgo.com (DuckDuckGo) and api.bing.com (Bing) only after per-site opt-in. Turning off the last site using a permission removes it. Wikipedia, npm, GitHub and Stack Exchange allow direct requests without host permissions and still require per-site opt-in. No requests go to developer-operated services.
 
 ## Data handling
 
@@ -55,5 +64,7 @@ The picker processes tabs and optional history results on the device. It does no
 ## Reviewer notes
 
 No sign-in or test account is needed. Open two websites in separate windows, press Ctrl + Shift + Space, type part of the other page’s title and press Enter. Check that its window receives focus. Open two copies of a URL and enter @dupes to see both. The dedicated picker on restricted pages is intentional. The screenshots use sample tab data.
+
+In a regular window, type “du”, press Tab and type “docker”. No suggestion request runs by default. Click Suggestions off, enable DuckDuckGo and grant its optional host permission. Reopen the picker and repeat. The background sends partial queries directly to ac.duckduckgo.com over HTTPS starting at two characters. Uncheck DuckDuckGo to stop requests. No data goes to the developer. The extension does not change the browser’s default search engine or intercept address bar searches.
 
 For Mozilla, the separate source archive includes a README with the exact build instructions. Webpack bundles local scripts, HTML and CSS. Compare dist/firefox/ with the unpacked Firefox upload.

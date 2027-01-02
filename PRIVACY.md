@@ -1,6 +1,6 @@
 # Fuzzy Tab Search privacy policy
 
-Fuzzy Tab Search helps you find and manage tabs, reopen visited pages, open links and search sites. Tab matching, history and site name suggestions run on your device. Online search suggestions are optional and off by default. The extension has no account system or server.
+Fuzzy Tab Search matches tabs, searches history and suggests site names on your device. Online search suggestions are off by default. Your browser sends searches and any enabled suggestion requests directly to the selected search engine, website or its suggestion provider. No requests go to servers run by the developer. We never receive your queries, tab data or browsing history.
 
 ## What the extension uses
 

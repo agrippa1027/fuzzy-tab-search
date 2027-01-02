@@ -64,6 +64,8 @@ For another site, type a full domain such as `example.org`. The **via Google** l
 
 ### Online search suggestions
 
+Online suggestions are off by default. Search and suggestion requests go directly to the selected search engine, site or its suggestion provider. They never pass through a service we run. Tab and history searches stay on your device.
+
 Type a site prefix, press **Tab**, then click **Suggestions off**. In **Settings → Search suggestions**, check the sites you want. Changes save automatically. Reopen the picker and try `du` → **Tab** → `docker`.
 
 | Prefix | Site           | Suggestions                              |
